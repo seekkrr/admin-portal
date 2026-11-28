@@ -21,6 +21,8 @@ import { formatDate, formatDateTime } from "@/utils/date";
 import { cx } from "@/utils/cx";
 import { creatorsService } from "../services/creators.service";
 import { ActAsCreatorButton } from "@/features/users/components/ActAsCreatorButton";
+import { CreatorProfileSection } from "@/features/creator-applications/components/CreatorProfileSection";
+import { useCreatorCollabProfile } from "../components/useCreatorCollabProfile";
 
 // ---- Creator verification statuses ----
 const CREATOR_STATUSES = ["active", "suspended", "rejected"] as const;
@@ -45,6 +47,9 @@ export function CreatorEditPage() {
         queryFn: () => creatorsService.getCreator(creatorId),
         enabled: !!creatorId && hasAccess,
     });
+
+    // Read before the early returns below — hooks cannot sit after a conditional return.
+    const collabProfile = useCreatorCollabProfile(creator?.user_id);
 
     const displayName = creator?.name ?? creatorId ?? "Creator";
     usePageTitle(creator ? displayName : null);
@@ -154,6 +159,12 @@ export function CreatorEditPage() {
                     <DetailRow label="Stats updated" value={formatDateTime(creator.stats_last_updated)} />
                 </DetailList>
             </Panel>
+
+            {collabProfile && (
+                <Panel title="Application" description="What this creator filled in when they applied. Read-only — it is their own writing.">
+                    <CreatorProfileSection profile={collabProfile} />
+                </Panel>
+            )}
 
             <Panel title="Verification status" icon={Shield} description="Only verified creators are eligible for payouts.">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

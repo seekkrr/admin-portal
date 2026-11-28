@@ -16,6 +16,8 @@ import { formatCurrency } from "@/utils/format";
 import { formatDate } from "@/utils/date";
 import { humanizeStatus } from "@/components/ui/status";
 import { creatorsService } from "../services/creators.service";
+import { CreatorProfileSection } from "@/features/creator-applications/components/CreatorProfileSection";
+import { useCreatorCollabProfile } from "./useCreatorCollabProfile";
 
 const CREATOR_STATUSES = ["active", "suspended", "rejected"] as const;
 type CreatorStatus = (typeof CREATOR_STATUSES)[number];
@@ -38,6 +40,8 @@ export function CreatorDetailModal({ open, creatorId, displayName, onClose }: Cr
         queryFn: () => creatorsService.getCreator(creatorId ?? ""),
         enabled: open && !!creatorId,
     });
+
+    const collabProfile = useCreatorCollabProfile(creator?.user_id);
 
     const updateMutation = useMutation({
         mutationFn: ({ status, is_verified }: { status?: string; is_verified?: boolean }) => creatorsService.updateCreator(creatorId ?? "", { status, is_verified }),
@@ -118,6 +122,8 @@ export function CreatorDetailModal({ open, creatorId, displayName, onClose }: Cr
                                     <DetailRow label="Joined" value={formatDate(creator.created_at)} />
                                 </DetailList>
                             </section>
+
+                            {collabProfile && <CreatorProfileSection profile={collabProfile} />}
 
                             <section className="space-y-3">
                                 <SectionHeading>
