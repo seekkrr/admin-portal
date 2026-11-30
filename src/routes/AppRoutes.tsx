@@ -22,6 +22,8 @@ const UserDetailPage = lazy(() => import("@/features/users/pages/UserDetailPage"
 const CreatorsPage = lazy(() => import("@/features/creators/pages/CreatorsPage").then(m => ({ default: m.CreatorsPage })));
 const CreatorEditPage = lazy(() => import("@/features/creators/pages/CreatorEditPage").then(m => ({ default: m.CreatorEditPage })));
 const CreatorApplicationsPage = lazy(() => import("@/features/creator-applications/pages/CreatorApplicationsPage").then(m => ({ default: m.CreatorApplicationsPage })));
+const QrCodesPage = lazy(() => import("@/features/qr-codes/pages/QrCodesPage").then(m => ({ default: m.QrCodesPage })));
+const QrCodeDetailPage = lazy(() => import("@/features/qr-codes/pages/QrCodeDetailPage").then(m => ({ default: m.QrCodeDetailPage })));
 const QuestsPage = lazy(() => import("@/features/quests/pages/QuestsPage").then(m => ({ default: m.QuestsPage })));
 const QuestDetailPage = lazy(() => import("@/features/quests/pages/QuestDetailPage").then(m => ({ default: m.QuestDetailPage })));
 const EventsPage = lazy(() => import("@/features/events/pages/EventsPage").then(m => ({ default: m.EventsPage })));
@@ -142,6 +144,24 @@ export const AppRoutes = () => {
                 <Route path="creators" element={page(<CreatorsPage />, "Loading creators...")} />
                 <Route path="creators/:creatorId" element={page(<CreatorEditPage />, "Loading creator...")} />
                 <Route path="creator-applications" element={page(<CreatorApplicationsPage />, "Loading applications...")} />
+                <Route
+                    path="qr-codes"
+                    element={page(
+                        <RequireRole roles={ADMIN_NAV_ROLES} message="Only admins can manage QR posters.">
+                            <QrCodesPage />
+                        </RequireRole>,
+                        "Loading QR posters..."
+                    )}
+                />
+                <Route
+                    path="qr-codes/:qrId"
+                    element={page(
+                        <RequireRole roles={ADMIN_NAV_ROLES} message="Only admins can manage QR posters.">
+                            <QrCodeDetailPage />
+                        </RequireRole>,
+                        "Loading QR poster..."
+                    )}
+                />
                 <Route path="notification-access" element={page(<NotificationAccessPage />, "Loading notification access...")} />
                 <Route path="support-queries" element={page(<SupportQueriesPage />, "Loading support queries...")} />
                 <Route path="support-queries/:queryId" element={page(<SupportQueryDetailPage />, "Loading query details...")} />
