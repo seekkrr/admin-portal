@@ -28,6 +28,7 @@ import {
     MessageSquareWarning,
     MessageCircle,
     MessagesSquare,
+    QrCode,
     ReceiptText,
     Rocket,
     RotateCcw,
@@ -106,6 +107,15 @@ export const NAV_GROUPS: NavGroup[] = [
             { icon: Users, label: "Users", to: "/users", keywords: ["travelers", "members", "accounts"], detailLabel: "User" },
             { icon: Video, label: "Creators", to: "/creators", detailLabel: "Creator" },
             { icon: UserPlus, label: "Creator applications", to: "/creator-applications", keywords: ["creator requests"] },
+            // Admin-only, like the backend's /api/v2/admin/qr-codes and the other outreach pages (push messages).
+            {
+                icon: QrCode,
+                label: "QR posters",
+                to: "/qr-codes",
+                roles: [...ADMIN_NAV_ROLES],
+                keywords: ["qr codes", "posters", "scans", "installs", "attribution", "cafes", "stays"],
+                detailLabel: "QR poster",
+            },
             { icon: BellRing, label: "Notification access", to: "/notification-access", keywords: ["push access", "creators"] },
             { icon: MessageSquare, label: "Support queries", to: "/support-queries", keywords: ["help", "tickets", "contact"], detailLabel: "Support query" },
         ],
