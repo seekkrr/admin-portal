@@ -305,6 +305,8 @@ export const API_ENDPOINTS = {
         PARTNER_PORTAL: "/api/v2/config/partner-portal",
         // Who gets the chat (users, creators, businesses, admin). GET: public; PUT: admin|super_admin.
         CHAT: "/api/v2/config/chat",
+        // Lowest app version per platform (hard update). GET: public; PUT: admin|super_admin.
+        APP_UPDATE: "/api/v2/config/app-update",
     },
     // Admin search across users, businesses, places, quests, experiences, regions
     // (header search, Ctrl/Cmd+K) and the change history (admin audit log).
