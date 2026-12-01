@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Rocket, Power, Globe, Save, FileText, ExternalLink, Upload, LayoutPanelLeft, MessagesSquare } from "lucide-react";
+import { Rocket, Power, Globe, Save, FileText, ExternalLink, Upload, LayoutPanelLeft, MessagesSquare, Smartphone } from "lucide-react";
 import { AccessDenied } from "@components/AccessDenied";
 import { Button } from "@/components/ui/Button";
 import { PageHeader, SectionHeading } from "@/components/ui/PageHeader";
@@ -17,6 +17,8 @@ import { collabsAdminService } from "../services/collabs-admin.service";
 import { useCollabAccess } from "../roles";
 import { RegionMultiSelect } from "../components/CollabPickers";
 import type {
+    AppPlatform,
+    AppUpdateSettings,
     ChatAudience,
     ChatAudiences,
     ChatSettings,
@@ -56,6 +58,17 @@ const CHAT_AUDIENCES: { key: ChatAudience; label: string; hint: string }[] = [
     { key: "businesses", label: "Businesses", hint: "Business teams in the app and the Partner Portal." },
     { key: "admin", label: "SeekKrr team", hint: "Chat in this admin portal. When it's off, Chat leaves the menu." },
 ];
+
+const APP_UPDATE_KEY = ["platform-app-update"] as const;
+
+// The two stores are on different version lines, so each platform has its own minimum.
+const APP_PLATFORMS: { key: AppPlatform; label: string; example: string; hint: string }[] = [
+    { key: "android", label: "Android", example: "3.0.5", hint: "Play is on 3.x. Only 3.0.5 and newer check this." },
+    { key: "ios", label: "iPhone", example: "1.0.6", hint: "The App Store is on 1.0.x. Only 1.0.6 and newer check this." },
+];
+
+/** What the stores accept as a version: 1 to 4 dot-separated numbers (the server checks the same). */
+const isStoreVersion = (v: string) => /^\d{1,4}(\.\d{1,4}){0,3}$/.test(v);
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -314,6 +327,93 @@ function ChatEditor({ settings }: { settings: ChatSettings }) {
     );
 }
 
+function AppUpdateEditor({ settings }: { settings: AppUpdateSettings }) {
+    const queryClient = useQueryClient();
+    const [values, setValues] = useState<Record<AppPlatform, string>>({
+        android: settings.android.min_version ?? "",
+        ios: settings.ios.min_version ?? "",
+    });
+    const [reason, setReason] = useState("");
+    const [confirm, setConfirm] = useState(false);
+
+    const changed = APP_PLATFORMS.filter((p) => values[p.key].trim() !== (settings[p.key].min_version ?? "")).map((p) => p.key);
+    const invalid = APP_PLATFORMS.filter((p) => values[p.key].trim() !== "" && !isStoreVersion(values[p.key].trim())).map((p) => p.key);
+    // Raising or setting a minimum locks people out until they update; clearing one doesn't.
+    const forcing = changed.filter((k) => values[k].trim() !== "");
+
+    const save = useMutation({
+        mutationFn: () => {
+            const min_versions = Object.fromEntries(changed.map((k) => [k, values[k].trim() || null]));
+            return platformConfigService.updateAppUpdate({ min_versions, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+        },
+        onSuccess: (updated) => {
+            queryClient.setQueryData(APP_UPDATE_KEY, updated);
+            setConfirm(false);
+            toast.success("App update settings saved");
+        },
+        onError: (e: Error) => toast.error(e.message || "Failed to save the app update settings"),
+    });
+
+    const describe = (k: AppPlatform) => `${APP_PLATFORMS.find((p) => p.key === k)?.label} older than ${values[k].trim()}`;
+
+    return (
+        <Panel
+            title="Required app update"
+            icon={Smartphone}
+            actions={
+                <Button
+                    variant="primary"
+                    icon={Save}
+                    onClick={() => (forcing.length ? setConfirm(true) : save.mutate())}
+                    disabled={changed.length === 0 || invalid.length > 0}
+                    loading={save.isPending}
+                >
+                    Save
+                </Button>
+            }
+        >
+            <p className="mb-4 text-sm text-ink-muted">
+                People on an app older than the minimum see a full-screen &ldquo;Update SeekKrr&rdquo; page and can&rsquo;t use the app until they update.
+                Leave a box empty to force nobody.
+                {settings.updated_at ? ` Last changed ${formatDateTime(settings.updated_at)}.` : ""}
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {APP_PLATFORMS.map((p) => (
+                    <Field
+                        key={p.key}
+                        label={`${p.label} minimum version`}
+                        error={invalid.includes(p.key) ? `Use a version like ${p.example}.` : undefined}
+                        hint={p.hint}
+                    >
+                        <TextInput
+                            type="text"
+                            maxLength={20}
+                            value={values[p.key]}
+                            onChange={(e) => setValues((prev) => ({ ...prev, [p.key]: e.target.value }))}
+                            className="font-mono"
+                            placeholder={`e.g. ${p.example}`}
+                            aria-label={`${p.label} minimum version`}
+                        />
+                    </Field>
+                ))}
+                <Field label="Reason" hint="Optional. Saved to the change history.">
+                    <TextInput type="text" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Fixes app links" />
+                </Field>
+            </div>
+            <ConfirmDialog
+                open={confirm}
+                tone="warning"
+                title="Make people update?"
+                description={`Everyone on ${forcing.map(describe).join(" and on ")} will have to update before they can use the app.`}
+                confirmLabel="Save and require it"
+                onConfirm={() => save.mutate()}
+                onCancel={() => setConfirm(false)}
+                isPending={save.isPending}
+            />
+        </Panel>
+    );
+}
+
 function TermsCard({ doc, label, who, current }: { doc: TermsDoc; label: string; who: string; current: TermsVersion | undefined }) {
     const queryClient = useQueryClient();
     const [version, setVersion] = useState("");
@@ -380,6 +480,7 @@ export function RolloutPage() {
     const termsQuery = useQuery({ queryKey: ["platform-terms"], queryFn: platformConfigService.getTerms, enabled: isAdmin });
     const portalQuery = useQuery({ queryKey: PARTNER_PORTAL_KEY, queryFn: platformConfigService.getPartnerPortal, enabled: isAdmin });
     const chatQuery = useChatSettings();
+    const appUpdateQuery = useQuery({ queryKey: APP_UPDATE_KEY, queryFn: platformConfigService.getAppUpdate, enabled: isAdmin });
 
     if (!isAdmin) return <AccessDenied message="Only admins can change the collabs rollout." />;
 
@@ -389,7 +490,7 @@ export function RolloutPage() {
 
     return (
         <div className="max-w-[1200px] space-y-5">
-            <PageHeader icon={Rocket} title="Rollout" description="Feature flag, region rollout, Partner Portal sections, chat and collab terms versions" />
+            <PageHeader icon={Rocket} title="Rollout" description="Feature flag, region rollout, Partner Portal sections, chat, required app update and collab terms versions" />
 
             <PanelState isLoading={flagsQuery.isLoading} error={flagsQuery.error} isEmpty={!flag} emptyIcon={Rocket} emptyText="Feature flag unavailable" onRetry={() => flagsQuery.refetch()}>
                 {flag && <FlagEditor key={`${flag.key}-${flag.updated_at ?? ""}`} flag={flag} />}
@@ -421,6 +522,22 @@ export function RolloutPage() {
             >
                 {chatQuery.data && (
                     <ChatEditor key={`${chatQuery.data.updated_at ?? ""}-${JSON.stringify(chatQuery.data.audiences)}`} settings={chatQuery.data} />
+                )}
+            </PanelState>
+
+            <PanelState
+                isLoading={appUpdateQuery.isLoading}
+                error={appUpdateQuery.error}
+                isEmpty={!appUpdateQuery.data}
+                emptyIcon={Smartphone}
+                emptyText="App update settings unavailable"
+                onRetry={() => appUpdateQuery.refetch()}
+            >
+                {appUpdateQuery.data && (
+                    <AppUpdateEditor
+                        key={`${appUpdateQuery.data.updated_at ?? ""}-${appUpdateQuery.data.android.min_version ?? ""}-${appUpdateQuery.data.ios.min_version ?? ""}`}
+                        settings={appUpdateQuery.data}
+                    />
                 )}
             </PanelState>
 
