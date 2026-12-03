@@ -663,6 +663,25 @@ export interface UpdateChatSettingsPayload {
     reason?: string;
 }
 
+// ── Platform config: hard app update ───────────────────────
+
+/** Android and iOS are on different version lines (Play 3.x, App Store 1.0.x). */
+export type AppPlatform = "android" | "ios";
+
+export interface AppUpdatePlatform {
+    /** Apps older than this show a full-screen "Update SeekKrr" page. Null: nobody is forced. */
+    min_version: string | null;
+    store_url: string;
+}
+
+export type AppUpdateSettings = Record<AppPlatform, AppUpdatePlatform> & { updated_at: string | null };
+
+export interface UpdateAppUpdatePayload {
+    /** A platform left out keeps its minimum; null clears it. */
+    min_versions: Partial<Record<AppPlatform, string | null>>;
+    reason?: string;
+}
+
 // ── Experiences (admin) ────────────────────────────────────
 
 export type ExperienceStatus = "draft" | "published" | "paused" | "archived";

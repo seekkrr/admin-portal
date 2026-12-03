@@ -229,6 +229,13 @@ export const API_ENDPOINTS = {
         BY_ID: (id: string) => `/api/v2/coupons/${id}`,
         REDEMPTIONS: (id: string) => `/api/v2/coupons/${id}/redemptions`,
     },
+    // ── QR posters (admin): GET ?search= → {items}, POST {name, place_type, audience, notes?, business_id?},
+    // GET / PATCH /{id}, GET /{id}/users?page=&page_size= → {items, total}. Stats are counted live. ──
+    QR_CODES_ADMIN: {
+        BASE: "/api/v2/admin/qr-codes",
+        BY_ID: (id: string) => `/api/v2/admin/qr-codes/${id}`,
+        USERS: (id: string) => `/api/v2/admin/qr-codes/${id}/users`,
+    },
     OFFERS: {
         ADMIN_LIST: "/api/v2/offers/admin/business-offers",
         ADMIN_ANALYTICS: "/api/v2/offers/admin/business-analytics",
@@ -298,6 +305,8 @@ export const API_ENDPOINTS = {
         PARTNER_PORTAL: "/api/v2/config/partner-portal",
         // Who gets the chat (users, creators, businesses, admin). GET: public; PUT: admin|super_admin.
         CHAT: "/api/v2/config/chat",
+        // Lowest app version per platform (hard update). GET: public; PUT: admin|super_admin.
+        APP_UPDATE: "/api/v2/config/app-update",
     },
     // Admin search across users, businesses, places, quests, experiences, regions
     // (header search, Ctrl/Cmd+K) and the change history (admin audit log).

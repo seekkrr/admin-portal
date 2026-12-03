@@ -1,12 +1,15 @@
 import { api } from "@/services/api";
 import { API_ENDPOINTS } from "@/config/api";
 import type {
+    AppUpdatePlatform,
+    AppUpdateSettings,
     ChatSettings,
     FeatureFlag,
     PartnerPortalSettings,
     TermsDoc,
     TermsMap,
     TermsVersion,
+    UpdateAppUpdatePayload,
     UpdateChatSettingsPayload,
     UpdateFeatureFlagPayload,
     UpdatePartnerPortalPayload,
@@ -34,8 +37,36 @@ const toChatSettings = ({ audiences, ai_ready, updated_at }: ChatSettingsRespons
     updated_at: updated_at ?? null,
 });
 
-/** Feature flags (admin|super_admin), collab terms versions, Partner Portal sections and who gets the chat. */
+type AppUpdateResponse = Partial<Record<"android" | "ios", Partial<AppUpdatePlatform>>> & {
+    updated_at?: string | null;
+    success?: boolean;
+};
+
+const toPlatform = (p: Partial<AppUpdatePlatform> | undefined): AppUpdatePlatform => ({
+    min_version: p?.min_version || null,
+    store_url: p?.store_url ?? "",
+});
+
+/** A platform missing from the reply has no minimum (nobody is forced). */
+export const toAppUpdate = (data: AppUpdateResponse): AppUpdateSettings => ({
+    android: toPlatform(data.android),
+    ios: toPlatform(data.ios),
+    updated_at: data.updated_at ?? null,
+});
+
+/** Feature flags (admin|super_admin), collab terms versions, Partner Portal sections, who gets the chat
+ *  and the hard-update minimum app version per platform. */
 export const platformConfigService = {
+    getAppUpdate: async (): Promise<AppUpdateSettings> => {
+        const { data } = await api.get<AppUpdateResponse>(API_ENDPOINTS.PLATFORM_CONFIG.APP_UPDATE);
+        return toAppUpdate(data);
+    },
+
+    updateAppUpdate: async (payload: UpdateAppUpdatePayload): Promise<AppUpdateSettings> => {
+        const { data } = await api.put<AppUpdateResponse>(API_ENDPOINTS.PLATFORM_CONFIG.APP_UPDATE, payload);
+        return toAppUpdate(data);
+    },
+
     getPartnerPortal: async (): Promise<PartnerPortalSettings> => {
         const { data } = await api.get<PartnerPortalResponse>(API_ENDPOINTS.PLATFORM_CONFIG.PARTNER_PORTAL);
         return toPartnerPortal(data);
