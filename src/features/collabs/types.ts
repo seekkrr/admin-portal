@@ -188,6 +188,30 @@ export interface ApplicationRating {
     by_name?: string | null;
 }
 
+/** Numbers Instagram reports for one post, reel or story. Any may be missing. */
+export interface InstagramMediaMetrics {
+    views?: number | null;
+    reach?: number | null;
+    likes?: number | null;
+    comments?: number | null;
+    saved?: number | null;
+    shares?: number | null;
+    total_interactions?: number | null;
+    [metric: string]: number | null | undefined;
+}
+
+/** A deliverable read from the creator's connected Instagram. */
+export interface DeliverableInstagram {
+    media_id: string;
+    kind: "post" | "story" | (string & {});
+    media_product_type: string | null;
+    posted_at: string | null;
+    /** No more snapshots will be taken (30 days on, or a story after 24 hours). */
+    frozen: boolean;
+    latest: InstagramMediaMetrics;
+    snapshots: { label: "submitted" | "day1" | "day7" | "day30" | "latest" | (string & {}); at: string | null; metrics: InstagramMediaMetrics }[];
+}
+
 export interface ApplicationDeliverable {
     url: string;
     type: string;
@@ -197,8 +221,11 @@ export interface ApplicationDeliverable {
         platform: string | null;
         author: string | null;
         thumbnail: string | null;
+        /** "connected_account" when the Instagram API confirmed the author. */
         reason: string | null;
     } | null;
+    /** Present when the link is a post/reel/story on the creator's connected Instagram. */
+    instagram?: DeliverableInstagram | null;
 }
 
 export interface AdminCollabApplication {
@@ -606,6 +633,8 @@ export interface FeatureFlag {
     enabled: boolean;
     regions_enabled: string[];
     min_app_version: string | null;
+    /** User ids the flag is on for while it's off for everyone else (testers). */
+    allowed_user_ids?: string[];
     updated_at: string | null;
 }
 
@@ -613,6 +642,9 @@ export interface UpdateFeatureFlagPayload {
     enabled?: boolean;
     regions_enabled?: string[];
     min_app_version?: string;
+    /** 24-hex user ids; replaces the whole list. */
+    allowed_user_ids?: string[];
+    reason?: string;
 }
 
 // ── Platform config: Partner Portal sections ───────────────

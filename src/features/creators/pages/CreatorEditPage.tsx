@@ -162,7 +162,7 @@ export function CreatorEditPage() {
 
             {collabProfile && (
                 <Panel title="Application" description="What this creator filled in when they applied. Read-only — it is their own writing.">
-                    <CreatorProfileSection profile={collabProfile} />
+                    <CreatorProfileSection profile={collabProfile} userId={creator.user_id} />
                 </Panel>
             )}
 

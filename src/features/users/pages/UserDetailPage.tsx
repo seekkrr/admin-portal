@@ -138,7 +138,7 @@ export function UserDetailPage() {
             <div role="tabpanel" id={`user-panel-${openTab}`} aria-labelledby={`user-tab-${openTab}`}>
                 {openTab === "overview" && <UserOverviewTab data={overview} full={full} canEdit={isAdmin} onChanged={refresh} />}
                 {openTab === "profile" && <UserProfileTab user={user} full={full} canEdit={isAdmin} onSaved={refresh} />}
-                {openTab === "creator" && collabProfile && <CreatorProfileSection profile={collabProfile} />}
+                {openTab === "creator" && collabProfile && <CreatorProfileSection profile={collabProfile} userId={userId} />}
                 {openTab === "access" && <UserAccessTab user={user} canEdit={isAdmin} isSelf={me === user.id} onChanged={refresh} />}
                 {openTab === "activity" && <UserActivityTab data={overview} full={full} />}
                 {openTab === "history" && <ChangeHistoryPanel entityType="user" entityId={user.id} />}

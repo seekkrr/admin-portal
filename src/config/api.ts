@@ -59,6 +59,11 @@ export const API_ENDPOINTS = {
         REJECT: (id: string) => `/api/v2/creator-applications/${id}/reject`,
         DELETE: (id: string) => `/api/v2/creator-applications/${id}`,
     },
+    // A creator's Instagram connection and numbers; "Sync now".
+    ADMIN_INSTAGRAM: {
+        BY_USER: (userId: string) => `/api/v2/admin/instagram/${userId}`,
+        SYNC: (userId: string) => `/api/v2/admin/instagram/${userId}/sync`,
+    },
     NARRATIVES: {
         BASE: "/api/v2/narratives",
         CREATE: "/api/v2/narratives",
