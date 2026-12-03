@@ -86,6 +86,76 @@ export interface CollabSocialHandle {
     verification_pending: boolean;
     /** What the creator typed in. Nobody has checked it. */
     followers_self_reported: number | null;
+    /** Read from the platform itself (Instagram connect). Null when nobody has. */
+    followers_verified?: number | null;
+    /** "instagram_connect" when connecting Instagram proved the handle; null otherwise. */
+    verified_by?: string | null;
+    /** Why a connected handle is no longer verified ("disconnected", "needs_reconnect", ...). */
+    connection_status?: string | null;
+}
+
+// ── Instagram connect ───────────────────────────────────────
+
+export type InstagramConnectionStatus = "active" | "disconnected" | "needs_reconnect" | "revoked";
+
+/** A share of an audience: `share` is 0..1. */
+export interface InstagramShare {
+    name: string;
+    share: number;
+}
+
+/** The creator's 30-day numbers, worked out on each sync. */
+export interface InstagramSummary {
+    followers?: number | null;
+    followers_growth_30d?: number | null;
+    reach_30d?: number | null;
+    views_30d?: number | null;
+    accounts_engaged_30d?: number | null;
+    interactions_30d?: number | null;
+    reels_30d?: number | null;
+    avg_reel_reach_30d?: number | null;
+    /** 0..1 ratio. */
+    engagement_rate_30d?: number | null;
+    top_cities?: InstagramShare[];
+    updated_at?: string | null;
+}
+
+export interface InstagramHistoryEntry {
+    status: string;
+    at: string | null;
+    reason: string | null;
+    username: string | null;
+}
+
+/** A creator's Instagram connection as staff see it (everything but the token). */
+export interface AdminInstagramConnection {
+    status: InstagramConnectionStatus | (string & {});
+    ig_user_id: string | null;
+    username: string | null;
+    name: string | null;
+    profile_picture_url: string | null;
+    followers: number | null;
+    follows: number | null;
+    media_count: number | null;
+    scopes: string[];
+    token_type: string | null;
+    /** Null means the token never expires. */
+    token_expires_at: string | null;
+    connected_at: string | null;
+    disconnected_at: string | null;
+    last_synced_at: string | null;
+    sync_error: string | null;
+    summary: InstagramSummary | null;
+    history: InstagramHistoryEntry[];
+}
+
+/** On a creator application: does it list Instagram, and is it connected? */
+export interface InstagramApplicationCheck {
+    has_instagram: boolean;
+    connected: boolean;
+    username: string | null;
+    /** The instagram_connect_required flag is on. */
+    required: boolean;
 }
 
 export interface CollabPortfolioItem {
@@ -122,6 +192,11 @@ export interface CollabCreatorProfile {
         rating_count?: number;
     };
     updated_at: string | null;
+    /**
+     * The Instagram connection. Only the creator application detail sends it
+     * (null = never connected); absent everywhere else.
+     */
+    instagram?: AdminInstagramConnection | null;
 }
 
 export interface CreatorStats {

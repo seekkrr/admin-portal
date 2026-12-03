@@ -1,17 +1,19 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle, ExternalLink, Trash2, UserPlus, XCircle } from "lucide-react";
+import { BadgeCheck, CheckCircle, ExternalLink, Trash2, UserPlus, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { StatusPill } from "@/components/ui/StatusPill";
+import { StatusPill, Tag } from "@/components/ui/StatusPill";
 import { SectionHeading } from "@/components/ui/PageHeader";
 import { DetailList, DetailRow } from "@/components/ui/Panel";
 import { CopyText } from "@/components/ui/CopyText";
 import { IdLink } from "@/components/ui/IdLink";
 import { formatDateTime } from "@/utils/date";
-import { creatorApplicationsService } from "../services/creator-applications.service";
+import { DetailApiError } from "@/services/admin-detail.service";
+import { Notice } from "@/features/collabs/components/AdminBits";
+import { INSTAGRAM_NOT_CONNECTED, creatorApplicationsService } from "../services/creator-applications.service";
 import { CreatorProfileSection } from "./CreatorProfileSection";
 import type { CreatorApplication } from "@/types";
 
@@ -24,7 +26,7 @@ interface ApplicationDetailModalProps {
 /** Review one creator application: approve, reject with a reason, or delete. */
 export function ApplicationDetailModal({ open, application, onClose }: ApplicationDetailModalProps) {
     const queryClient = useQueryClient();
-    const [confirm, setConfirm] = useState<"reject" | "delete" | null>(null);
+    const [confirm, setConfirm] = useState<"reject" | "delete" | "approve_anyway" | null>(null);
 
     const done = (message: string) => {
         toast.success(message);
@@ -34,9 +36,19 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
     };
 
     const approveMutation = useMutation({
-        mutationFn: (id: string) => creatorApplicationsService.approveApplication(id),
+        mutationFn: ({ id, skipInstagramCheck }: { id: string; skipInstagramCheck: boolean }) =>
+            creatorApplicationsService.approveApplication(id, { skipInstagramCheck }),
         onSuccess: () => done("Application approved"),
-        onError: (err: Error) => toast.error(err.message || "Failed to approve application"),
+        onError: (err: Error, { id }) => {
+            // Blocked because the applicant lists Instagram without connecting it
+            // (what this modal showed may be out of date): offer "Approve anyway".
+            if (err instanceof DetailApiError && err.code === INSTAGRAM_NOT_CONNECTED) {
+                queryClient.invalidateQueries({ queryKey: ["admin-creator-application", id] });
+                setConfirm("approve_anyway");
+                return;
+            }
+            toast.error(err.message || "Failed to approve application");
+        },
     });
 
     const rejectMutation = useMutation({
@@ -64,11 +76,14 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
         staleTime: 30_000,
     });
     const profile = detail?.creator_profile ?? null;
+    const igCheck = detail?.instagram_check ?? null;
 
     if (!application) return null;
 
     const canAction = application.status === "pending" || application.status === "verifying";
     const isBusy = approveMutation.isPending || rejectMutation.isPending || deleteMutation.isPending;
+    // Connecting Instagram is required and this applicant lists it without having connected it.
+    const instagramBlocks = canAction && !!igCheck?.required && igCheck.has_instagram && !igCheck.connected;
 
     return (
         <>
@@ -95,9 +110,21 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                                 <Button variant="secondary" icon={XCircle} onClick={() => setConfirm("reject")} disabled={isBusy}>
                                     Reject
                                 </Button>
-                                <Button variant="primary" icon={CheckCircle} onClick={() => approveMutation.mutate(application.id)} loading={approveMutation.isPending} disabled={isBusy}>
-                                    Approve
-                                </Button>
+                                {instagramBlocks ? (
+                                    <Button variant="primary" icon={CheckCircle} onClick={() => setConfirm("approve_anyway")} disabled={isBusy}>
+                                        Approve anyway
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        variant="primary"
+                                        icon={CheckCircle}
+                                        onClick={() => approveMutation.mutate({ id: application.id, skipInstagramCheck: false })}
+                                        loading={approveMutation.isPending}
+                                        disabled={isBusy}
+                                    >
+                                        Approve
+                                    </Button>
+                                )}
                             </>
                         ) : (
                             <Button variant="secondary" onClick={onClose}>
@@ -111,6 +138,13 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                     <div className="rounded-control border border-bad-line bg-bad-soft px-3 py-2.5 text-sm text-bad">
                         <span className="font-medium">Rejected:</span> {application.rejection_reason}
                     </div>
+                )}
+
+                {instagramBlocks && (
+                    <Notice tone="warn" title="Instagram isn't connected">
+                        This applicant lists Instagram but hasn&apos;t connected it in the app, and connecting is required. Ask them to connect it, or
+                        approve anyway.
+                    </Notice>
                 )}
 
                 <section className="space-y-3">
@@ -135,6 +169,35 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                         <DetailRow label="Source" value={application.source === "app" ? "SeekKrr app (Become a Creator)" : "Website"} />
                         {application.applicant_user_id && (
                             <DetailRow label="Applicant" value={<IdLink kind="user" id={application.applicant_user_id} />} />
+                        )}
+                        {igCheck && (
+                            <DetailRow
+                                label="Instagram"
+                                value={
+                                    igCheck.connected ? (
+                                        <span className="inline-flex flex-wrap items-center gap-2">
+                                            <Tag tone="good">
+                                                <BadgeCheck className="h-3 w-3" aria-hidden /> Connected
+                                            </Tag>
+                                            {igCheck.username && (
+                                                <a
+                                                    href={`https://instagram.com/${encodeURIComponent(igCheck.username)}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="font-medium text-accent-700 hover:underline"
+                                                >
+                                                    @{igCheck.username}
+                                                </a>
+                                            )}
+                                        </span>
+                                    ) : (
+                                        <span className="inline-flex flex-wrap items-center gap-2">
+                                            <Tag tone={instagramBlocks ? "warn" : "neutral"}>Not connected</Tag>
+                                            {igCheck.has_instagram && <span className="text-xs text-ink-muted">Listed on the application</span>}
+                                        </span>
+                                    )
+                                }
+                            />
                         )}
                         <DetailRow label="Phone" value={application.phone || "Not provided"} />
                         <DetailRow label="Applied" value={formatDateTime(application.applied_at)} />
@@ -166,7 +229,7 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                     </section>
                 )}
 
-                {profile && <CreatorProfileSection profile={profile} />}
+                {profile && <CreatorProfileSection profile={profile} userId={application.applicant_user_id} />}
             </Modal>
 
             <ConfirmDialog
@@ -180,6 +243,17 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                 tone="danger"
                 isPending={rejectMutation.isPending}
                 onConfirm={(reason) => rejectMutation.mutate({ id: application.id, reason: reason || undefined })}
+                onCancel={() => setConfirm(null)}
+            />
+
+            <ConfirmDialog
+                open={open && confirm === "approve_anyway"}
+                title="Approve without Instagram?"
+                description={`${application.name} lists Instagram but hasn't connected it, so we can't confirm the account is theirs.`}
+                confirmLabel="Approve anyway"
+                tone="warning"
+                isPending={approveMutation.isPending}
+                onConfirm={() => approveMutation.mutate({ id: application.id, skipInstagramCheck: true })}
                 onCancel={() => setConfirm(null)}
             />
 

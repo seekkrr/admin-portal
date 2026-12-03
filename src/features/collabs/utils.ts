@@ -175,3 +175,17 @@ export function socialProfileUrl(platform: string, handle: string): string | nul
             return null;
     }
 }
+
+const USER_ID = /^[a-f0-9]{24}$/;
+
+/**
+ * User ids pasted into a box: split on commas, spaces and new lines,
+ * lower-cased. `bad` is everything that isn't a 24-character hex id.
+ */
+export function parseUserIds(text: string): { ids: string[]; bad: string[] } {
+    const tokens = text
+        .split(/[\s,]+/)
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+    return { ids: tokens.filter((t) => USER_ID.test(t)), bad: tokens.filter((t) => !USER_ID.test(t)) };
+}

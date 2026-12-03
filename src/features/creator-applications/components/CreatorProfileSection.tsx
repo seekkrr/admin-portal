@@ -3,7 +3,9 @@ import { SectionHeading } from "@/components/ui/PageHeader";
 import { DetailList, DetailRow } from "@/components/ui/Panel";
 import { Tag } from "@/components/ui/StatusPill";
 import { humanizeStatus } from "@/components/ui/status";
-import type { CollabCreatorProfile } from "@/types";
+import type { CollabCreatorProfile, CollabSocialHandle } from "@/types";
+import { instagramStatus } from "../instagram";
+import { InstagramCard } from "./InstagramCard";
 
 const n = (value: number | null | undefined) => (value ?? 0).toLocaleString("en-IN");
 
@@ -18,20 +20,32 @@ function Tags({ items, empty }: { items: string[]; empty: string }) {
     );
 }
 
-function HandleState({ verified, pending }: { verified: boolean; pending: boolean }) {
-    if (verified) {
+function HandleState({ social }: { social: CollabSocialHandle }) {
+    if (social.verified && social.verified_by === "instagram_connect") {
+        return (
+            <Tag tone="good" title="Proved by connecting Instagram in the app">
+                <BadgeCheck className="h-3 w-3" aria-hidden /> Instagram connected
+            </Tag>
+        );
+    }
+    if (social.verified) {
         return (
             <Tag tone="good">
                 <BadgeCheck className="h-3 w-3" aria-hidden /> Verified
             </Tag>
         );
     }
-    if (pending) {
+    if (social.verification_pending) {
         return (
             <Tag tone="warn">
                 <Clock className="h-3 w-3" aria-hidden /> Awaiting review
             </Tag>
         );
+    }
+    // Was verified by connecting Instagram, and the connection has since stopped.
+    if (social.connection_status && social.connection_status !== "active") {
+        const state = instagramStatus(social.connection_status);
+        return <Tag tone={state.tone === "neutral" ? "warn" : state.tone}>{state.label}</Tag>;
     }
     return <Tag>Unverified</Tag>;
 }
@@ -44,9 +58,13 @@ function HandleState({ verified, pending }: { verified: boolean; pending: boolea
  * from `collab_profiles` and is read-only: it is the applicant's own writing,
  * not something staff edit from this screen. Tier and suspension are changed
  * on Collab creators instead.
+ *
+ * `userId` (the creator's account) lets the Instagram card load the
+ * connection when the profile doesn't carry it, and sync it.
  */
-export function CreatorProfileSection({ profile }: { profile: CollabCreatorProfile }) {
+export function CreatorProfileSection({ profile, userId }: { profile: CollabCreatorProfile; userId?: string | null }) {
     const stats = profile.stats ?? {};
+    const instagramHandle = profile.socials.find((s) => s.platform === "instagram");
     const hasHistory = Boolean((stats.redeemed ?? 0) || (stats.completed ?? 0) || (stats.rating_count ?? 0));
 
     return (
@@ -104,17 +122,31 @@ export function CreatorProfileSection({ profile }: { profile: CollabCreatorProfi
                             >
                                 <span className="text-ink-muted">{humanizeStatus(social.platform)}</span>
                                 <span className="font-medium text-ink">{social.handle}</span>
-                                <HandleState verified={social.verified} pending={social.verification_pending} />
-                                {typeof social.followers_self_reported === "number" && (
-                                    <span className="ml-auto text-xs text-ink-muted" title="Typed in by the creator. Nobody has checked it.">
-                                        {n(social.followers_self_reported)} followers, self-reported
+                                <HandleState social={social} />
+                                {typeof social.followers_verified === "number" ? (
+                                    <span className="ml-auto text-xs text-ink-muted">
+                                        {n(social.followers_verified)} followers
+                                        {typeof social.followers_self_reported === "number" ? ` (${n(social.followers_self_reported)} self-reported)` : ""}
                                     </span>
+                                ) : (
+                                    typeof social.followers_self_reported === "number" && (
+                                        <span className="ml-auto text-xs text-ink-muted" title="Typed in by the creator. Nobody has checked it.">
+                                            {n(social.followers_self_reported)} followers, self-reported
+                                        </span>
+                                    )
                                 )}
                             </li>
                         ))}
                     </ul>
                 </div>
             )}
+
+            <InstagramCard
+                userId={userId}
+                instagram={profile.instagram}
+                selfReported={instagramHandle?.followers_self_reported}
+                listsInstagram={!!instagramHandle}
+            />
 
             {profile.portfolio.length > 0 && (
                 <div className="space-y-2">
