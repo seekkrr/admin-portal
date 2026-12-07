@@ -40,6 +40,11 @@ function DeliveryStats({ delivery }: { delivery: EmailDeliveryStatus }) {
                     Neither Zoho SMTP nor ZeptoMail is configured on the server.
                 </Notice>
             )}
+            {delivery.design === "banner" && (
+                <Notice tone="neutral" icon={PanelTop} title="This server sends the banner design.">
+                    Each email&apos;s subject, title, greeting and body are edited here. The artwork, logo and footer come from the Email layout.
+                </Notice>
+            )}
         </div>
     );
 }
