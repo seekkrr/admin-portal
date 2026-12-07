@@ -16,6 +16,7 @@ import { platformConfigService } from "../services/platform-config.service";
 import { collabsAdminService } from "../services/collabs-admin.service";
 import { useCollabAccess } from "../roles";
 import { RegionMultiSelect } from "../components/CollabPickers";
+import { InstagramFlagsPanel } from "../components/InstagramFlagsPanel";
 import type {
     AppPlatform,
     AppUpdateSettings,
@@ -490,11 +491,17 @@ export function RolloutPage() {
 
     return (
         <div className="max-w-[1200px] space-y-5">
-            <PageHeader icon={Rocket} title="Rollout" description="Feature flag, region rollout, Partner Portal sections, chat, required app update and collab terms versions" />
+            <PageHeader
+                icon={Rocket}
+                title="Rollout"
+                description="Feature flag, region rollout, Instagram connect, Partner Portal sections, chat, required app update and collab terms versions"
+            />
 
             <PanelState isLoading={flagsQuery.isLoading} error={flagsQuery.error} isEmpty={!flag} emptyIcon={Rocket} emptyText="Feature flag unavailable" onRetry={() => flagsQuery.refetch()}>
                 {flag && <FlagEditor key={`${flag.key}-${flag.updated_at ?? ""}`} flag={flag} />}
             </PanelState>
+
+            {flagsQuery.data && <InstagramFlagsPanel flags={flagsQuery.data} />}
 
             <PanelState
                 isLoading={portalQuery.isLoading}

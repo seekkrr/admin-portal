@@ -1,6 +1,10 @@
 import { api } from "@/services/api";
 import { API_ENDPOINTS } from "@/config/api";
-import type { CollabCreatorProfile, CreatorApplication } from "@/types";
+import { call } from "@/services/admin-detail.service";
+import type { CollabCreatorProfile, CreatorApplication, InstagramApplicationCheck } from "@/types";
+
+/** The approve call's error code when the applicant lists Instagram but hasn't connected it. */
+export const INSTAGRAM_NOT_CONNECTED = "INSTAGRAM_NOT_CONNECTED";
 
 export interface CreatorApplicationsListResponse {
     applications: CreatorApplication[];
@@ -17,6 +21,8 @@ export interface CreatorApplicationDetail {
     application: CreatorApplication;
     /** Null for a website application (no account behind it) and on a backend that predates this field. */
     creator_profile: CollabCreatorProfile | null;
+    /** Null on a backend that predates Instagram connect. */
+    instagram_check: InstagramApplicationCheck | null;
 }
 
 export interface ListCreatorApplicationsParams {
@@ -65,20 +71,29 @@ export const creatorApplicationsService = {
             success: boolean;
             application: CreatorApplication;
             creator_profile?: CollabCreatorProfile | null;
+            instagram_check?: InstagramApplicationCheck | null;
         }>(API_ENDPOINTS.CREATOR_APPLICATIONS.BY_ID(id));
         return {
             application: response.data.application,
             creator_profile: response.data.creator_profile ?? null,
+            instagram_check: response.data.instagram_check ?? null,
         };
     },
 
-    /** Approve a creator application */
-    approveApplication: async (id: string): Promise<{ success: boolean; application: CreatorApplication }> => {
-        const response = await api.post<{ success: boolean; application: CreatorApplication }>(
-            API_ENDPOINTS.CREATOR_APPLICATIONS.APPROVE(id)
-        );
-        return response.data;
-    },
+    /**
+     * Approve a creator application. Goes through `call()` so a refusal keeps
+     * its error code: 409 `INSTAGRAM_NOT_CONNECTED` when the applicant lists
+     * Instagram without connecting it (while connecting is required).
+     * `skipInstagramCheck` approves anyway.
+     */
+    approveApplication: (
+        id: string,
+        { skipInstagramCheck = false }: { skipInstagramCheck?: boolean } = {}
+    ): Promise<{ success: boolean; application: CreatorApplication }> =>
+        call<{ success: boolean; application: CreatorApplication }>({
+            method: "post",
+            url: `${API_ENDPOINTS.CREATOR_APPLICATIONS.APPROVE(id)}${skipInstagramCheck ? "?skip_instagram_check=true" : ""}`,
+        }),
 
     /** Reject a creator application */
     rejectApplication: async (

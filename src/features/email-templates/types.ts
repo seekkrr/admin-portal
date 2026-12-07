@@ -6,6 +6,10 @@
 
 export type EmailTemplateSource = "v2" | "v1";
 export type EmailProvider = "seekkrr" | "zeptomail";
+/** Which design this server sends (backend EMAIL_DESIGN). Production stays classic. */
+export type EmailDesign = "classic" | "banner";
+/** The editable parts of an email. Title and greeting exist only in the banner design. */
+export type EmailTemplateField = "subject" | "title" | "greeting" | "html" | "text";
 
 export interface EmailDeliveryStatus {
     transport: "smtp" | "zeptomail" | (string & {});
@@ -14,6 +18,7 @@ export interface EmailDeliveryStatus {
     zeptomail_configured: boolean;
     zeptomail_api_url: string | null;
     from: { address: string; name: string };
+    design?: EmailDesign;
 }
 
 export interface EmailTemplateListItem {
@@ -36,6 +41,10 @@ export interface EmailTemplatesListResponse {
 
 export interface EmailTemplateParts {
     subject: string;
+    /** Banner design: the line on the banner artwork. */
+    title?: string;
+    /** Banner design: the line under the banner; empty leaves it out. */
+    greeting?: string;
     html: string;
     text: string;
 }
@@ -50,6 +59,8 @@ export interface EmailTemplateVersion {
     version: number;
     saved_at: string | null;
     saved_by: string | null;
+    /** The design the version was written for (null for layouts). */
+    design?: EmailDesign | null;
 }
 
 export interface EmailTemplateDetail {
@@ -59,6 +70,10 @@ export interface EmailTemplateDetail {
     description: string;
     source: EmailTemplateSource;
     is_layout: boolean;
+    /** Missing on servers from before the banner design. */
+    design?: EmailDesign;
+    /** The parts this server lets you edit for this email. */
+    fields?: EmailTemplateField[];
     variables: EmailTemplateVariable[];
     brand_variables: string[];
     defaults: EmailTemplateParts;

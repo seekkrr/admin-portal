@@ -20,9 +20,10 @@ import { cx } from "@/utils/cx";
 import { useCollabAccess } from "@/features/collabs/roles";
 import { Notice } from "@/features/collabs/components/AdminBits";
 import { emailTemplatesService } from "../services/email-templates.service";
-import type { EmailDeliveryStatus, EmailProvider, EmailTemplateDetail, EmailTemplateDraft, EmailTemplateParts } from "../types";
+import type { EmailDeliveryStatus, EmailProvider, EmailTemplateDetail, EmailTemplateDraft, EmailTemplateField, EmailTemplateParts } from "../types";
 
-type FieldName = keyof EmailTemplateParts;
+type FieldName = EmailTemplateField;
+type Draft = Record<FieldName, string>;
 
 function useDebounced<T>(value: T, ms: number): T {
     const [debounced, setDebounced] = useState(value);
@@ -33,19 +34,38 @@ function useDebounced<T>(value: T, ms: number): T {
     return debounced;
 }
 
-/** Fields that differ from what's live (layouts only carry HTML). */
-function changedFields(draft: EmailTemplateParts, current: EmailTemplateParts, isLayout: boolean): EmailTemplateDraft {
+function editableParts(p: EmailTemplateParts): Draft {
+    return { subject: p.subject ?? "", title: p.title ?? "", greeting: p.greeting ?? "", html: p.html ?? "", text: p.text ?? "" };
+}
+
+/** The parts this email has on this server. Servers from before the banner design don't send `fields`. */
+function editableFields(t: EmailTemplateDetail): FieldName[] {
+    if (t.fields?.length) return t.fields;
+    return t.is_layout ? ["html"] : ["subject", "html", "text"];
+}
+
+/** Fields that differ from what's live. */
+function changedFields(draft: Draft, current: Draft, fields: FieldName[]): EmailTemplateDraft {
     const out: EmailTemplateDraft = {};
-    if (draft.html !== current.html) out.html = draft.html;
-    if (!isLayout) {
-        if (draft.subject !== current.subject) out.subject = draft.subject;
-        if (draft.text !== current.text) out.text = draft.text;
-    }
+    fields.forEach((f) => {
+        if (draft[f] !== current[f]) out[f] = draft[f];
+    });
     return out;
 }
 
-function draftPayload(draft: EmailTemplateParts, isLayout: boolean): EmailTemplateDraft {
-    return isLayout ? { html: draft.html } : { subject: draft.subject, html: draft.html, text: draft.text };
+function draftPayload(draft: Draft, fields: FieldName[]): EmailTemplateDraft {
+    const out: EmailTemplateDraft = {};
+    fields.forEach((f) => {
+        out[f] = draft[f];
+    });
+    return out;
+}
+
+/** "subject, title, greeting, body and plain text" */
+function describeFields(fields: FieldName[], banner: boolean): string {
+    const label: Record<FieldName, string> = { subject: "subject", title: "title", greeting: "greeting", html: banner ? "body" : "HTML", text: "plain text" };
+    const names = fields.map((f) => label[f]);
+    return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
 }
 
 /**
@@ -124,10 +144,10 @@ function TransportPanel({ delivery }: { delivery: EmailDeliveryStatus }) {
 
 // ── Preview ────────────────────────────────────────────────
 
-function PreviewPanel({ templateKey, draft, isLayout }: { templateKey: string; draft: EmailTemplateParts; isLayout: boolean }) {
+function PreviewPanel({ templateKey, draft, fields, isLayout }: { templateKey: string; draft: Draft; fields: FieldName[]; isLayout: boolean }) {
     const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
     const [tab, setTab] = useState<"html" | "text">("html");
-    const payload = useMemo(() => draftPayload(draft, isLayout), [draft, isLayout]);
+    const payload = useMemo(() => draftPayload(draft, fields), [draft, fields]);
     const debounced = useDebounced(payload, 600);
 
     const { data, isFetching, error } = useQuery({
@@ -211,7 +231,7 @@ function PreviewPanel({ templateKey, draft, isLayout }: { templateKey: string; d
 
 // ── Delivery (ZeptoMail) ───────────────────────────────────
 
-function DeliveryPanel({ template, draft }: { template: EmailTemplateDetail; draft: EmailTemplateParts }) {
+function DeliveryPanel({ template, draft, fields }: { template: EmailTemplateDetail; draft: Draft; fields: FieldName[] }) {
     const queryClient = useQueryClient();
     const [provider, setProvider] = useState<EmailProvider>(template.delivery.provider);
     const [zeptoKey, setZeptoKey] = useState(template.delivery.zepto_template_key ?? "");
@@ -229,7 +249,7 @@ function DeliveryPanel({ template, draft }: { template: EmailTemplateDetail; dra
 
     const testZepto = useMutation({
         mutationFn: () =>
-            emailTemplatesService.sendTest(template.key, { ...draftPayload(draft, false), use_zeptomail: true, zepto_template_key: zeptoKey.trim() || undefined }),
+            emailTemplatesService.sendTest(template.key, { ...draftPayload(draft, fields), use_zeptomail: true, zepto_template_key: zeptoKey.trim() || undefined }),
         onSuccess: (r) => toast.success(`ZeptoMail test queued to ${r.to}`),
         onError: (e: Error) => toast.error(e.message || "Failed to send ZeptoMail test"),
     });
@@ -238,7 +258,14 @@ function DeliveryPanel({ template, draft }: { template: EmailTemplateDetail; dra
     const keyMissing = provider === "zeptomail" && !zeptoKey.trim();
 
     const options: { value: EmailProvider; label: string; help: string }[] = [
-        { value: "seekkrr", label: "SeekKrr design (edited here)", help: "The subject/HTML/text on this page, wrapped in the shared header and footer." },
+        {
+            value: "seekkrr",
+            label: "SeekKrr design (edited here)",
+            help:
+                template.design === "banner"
+                    ? "The subject, title, greeting and body on this page, in the banner layout."
+                    : "The subject/HTML/text on this page, wrapped in the shared header and footer.",
+        },
         {
             value: "zeptomail",
             label: "ZeptoMail template (designed in Zoho)",
@@ -320,19 +347,26 @@ function DeliveryPanel({ template, draft }: { template: EmailTemplateDetail; dra
 function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
     const queryClient = useQueryClient();
     const isLayout = template.is_layout;
-    const [draft, setDraft] = useState<EmailTemplateParts>(template.current);
+    const banner = template.design === "banner";
+    const fields = useMemo(() => editableFields(template), [template]);
+    const has = (f: FieldName) => fields.includes(f);
+    const current = useMemo(() => editableParts(template.current), [template]);
+    const [draft, setDraft] = useState<Draft>(() => editableParts(template.current));
     const [warnings, setWarnings] = useState<string[]>([]);
     const [confirmReset, setConfirmReset] = useState(false);
     const [versionsOpen, setVersionsOpen] = useState(false);
     const [restoreVersion, setRestoreVersion] = useState<number | null>(null);
 
     const subjectRef = useRef<HTMLInputElement>(null);
+    const titleRef = useRef<HTMLInputElement>(null);
+    const greetingRef = useRef<HTMLInputElement>(null);
     const htmlRef = useRef<HTMLTextAreaElement>(null);
     const textRef = useRef<HTMLTextAreaElement>(null);
     const lastFocused = useRef<FieldName>("html");
     const htmlEscaped = useRef(false);
 
-    const changes = changedFields(draft, template.current, isLayout);
+    const changes = changedFields(draft, current, fields);
+    const fieldsLabel = describeFields(fields, banner);
     const dirty = Object.keys(changes).length > 0;
 
     // Unsaved-changes guard: reload/close + in-app link clicks (BrowserRouter has no useBlocker).
@@ -363,7 +397,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
     const applyTemplate = (t: EmailTemplateDetail) => {
         queryClient.setQueryData(["email-template", t.key], t);
         queryClient.invalidateQueries({ queryKey: ["email-templates"] });
-        setDraft(t.current);
+        setDraft(editableParts(t.current));
     };
 
     const save = useMutation({
@@ -401,14 +435,21 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
     });
 
     const test = useMutation({
-        mutationFn: () => emailTemplatesService.sendTest(template.key, draftPayload(draft, isLayout)),
+        mutationFn: () => emailTemplatesService.sendTest(template.key, draftPayload(draft, fields)),
         onSuccess: (r) => toast.success(`Test email queued to ${r.to} (via ${r.via})`),
         onError: (e: Error) => toast.error(e.message || "Failed to send test"),
     });
 
     const insertVariable = (name: string) => {
-        const field: FieldName = isLayout ? "html" : lastFocused.current;
-        const el = field === "subject" ? subjectRef.current : field === "html" ? htmlRef.current : textRef.current;
+        const field: FieldName = fields.includes(lastFocused.current) ? lastFocused.current : "html";
+        const refs: Record<FieldName, { readonly current: HTMLInputElement | HTMLTextAreaElement | null }> = {
+            subject: subjectRef,
+            title: titleRef,
+            greeting: greetingRef,
+            html: htmlRef,
+            text: textRef,
+        };
+        const el = refs[field].current;
         const token = `$${name}`;
         const value = draft[field];
         const start = el?.selectionStart ?? value.length;
@@ -434,6 +475,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                 badge={
                     <span className="flex flex-wrap items-center gap-1.5">
                         {template.has_override && <Tag tone="brand">Customized</Tag>}
+                        {banner && <Tag tone="neutral">Banner design</Tag>}
                         {template.delivery.provider === "zeptomail" && <Tag tone="info">ZeptoMail template</Tag>}
                         {dirty && <Tag tone="warn">Unsaved changes</Tag>}
                     </span>
@@ -466,6 +508,12 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
 
             <div className="flex flex-col gap-2">
                 <Notice tone="brand" icon={Clock} title="Changes reach sending within about a minute." />
+                {banner && !isLayout && (
+                    <Notice tone="neutral" icon={Info} title="This server sends the banner design.">
+                        The title goes on the banner artwork, the greeting under it, and the body in the pink box, followed by “Best, Seekकर”. The artwork,
+                        logo and footer come from the Email layout.
+                    </Notice>
+                )}
                 {template.source === "v1" && (
                     <Notice tone="warn" icon={AlertTriangle} title="Sent by the legacy V1 service">
                         Design overrides apply; ZeptoMail templates aren&apos;t available.
@@ -517,7 +565,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                             </div>
                         )}
 
-                        {!isLayout && (
+                        {has("subject") && (
                             <Field label="Subject">
                                 <TextInput
                                     ref={subjectRef}
@@ -530,9 +578,39 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                             </Field>
                         )}
 
+                        {has("title") && (
+                            <Field label="Title" hint="The big white line on the banner. Keep it short: it wraps onto two lines on a phone.">
+                                <TextInput
+                                    ref={titleRef}
+                                    type="text"
+                                    maxLength={200}
+                                    value={draft.title}
+                                    onFocus={() => (lastFocused.current = "title")}
+                                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                                />
+                            </Field>
+                        )}
+
+                        {has("greeting") && (
+                            <Field label="Greeting" hint="The line under the banner, e.g. Hello $name 👋. Leave it empty to leave it out.">
+                                <TextInput
+                                    ref={greetingRef}
+                                    type="text"
+                                    maxLength={200}
+                                    value={draft.greeting}
+                                    onFocus={() => (lastFocused.current = "greeting")}
+                                    onChange={(e) => setDraft({ ...draft, greeting: e.target.value })}
+                                />
+                            </Field>
+                        )}
+
                         <Field
-                            label={isLayout ? "Layout HTML" : "HTML body"}
-                            hint="No scripts, iframes, forms, inline event handlers or javascript: links. Max 200 KB. Tab indents; Esc then Tab leaves the editor."
+                            label={isLayout ? "Layout HTML" : banner ? "Body (inside the pink box)" : "HTML body"}
+                            hint={
+                                isLayout && banner
+                                    ? "$email_title, $email_greeting and $email_body are filled in from each email. No scripts, iframes, forms, inline event handlers or javascript: links. Max 200 KB."
+                                    : `${banner ? "The layout adds “Best, Seekकर” after it. " : ""}No scripts, iframes, forms, inline event handlers or javascript: links. Max 200 KB. Tab indents; Esc then Tab leaves the editor.`
+                            }
                         >
                             <TextArea
                                 ref={htmlRef}
@@ -546,7 +624,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                             />
                         </Field>
 
-                        {!isLayout && (
+                        {has("text") && (
                             <Field label="Plain text" hint="Shown by email clients that don't render HTML.">
                                 <TextArea
                                     ref={textRef}
@@ -559,13 +637,15 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                         )}
                     </Panel>
 
-                    {template.supports_zeptomail && <DeliveryPanel key={`${template.delivery.provider}-${template.delivery.zepto_template_key ?? ""}`} template={template} draft={draft} />}
+                    {template.supports_zeptomail && (
+                        <DeliveryPanel key={`${template.delivery.provider}-${template.delivery.zepto_template_key ?? ""}`} template={template} draft={draft} fields={fields} />
+                    )}
 
                     <TransportPanel delivery={template.transport} />
                 </div>
 
                 <div className="2xl:sticky 2xl:top-[calc(var(--app-header-h)+1rem)]">
-                    <PreviewPanel templateKey={template.key} draft={draft} isLayout={isLayout} />
+                    <PreviewPanel templateKey={template.key} draft={draft} fields={fields} isLayout={isLayout} />
                 </div>
             </div>
 
@@ -580,6 +660,11 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                                 <div>
                                     <p className="flex items-center gap-2 text-sm font-medium text-ink">
                                         Version {v.version} {i === 0 && template.has_override && <Tag tone="brand">Latest</Tag>}
+                                        {v.design && template.design && v.design !== template.design && (
+                                            <Tag tone="neutral" title="Written for the other design. Its content can't be restored while this server sends this one.">
+                                                {v.design === "banner" ? "Banner design" : "Classic design"}
+                                            </Tag>
+                                        )}
                                     </p>
                                     <p className="text-xs text-ink-muted">
                                         {formatDateTime(v.saved_at)}
@@ -605,7 +690,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                 title={`Restore version ${restoreVersion ?? ""}?`}
                 description={
                     <>
-                        The version&apos;s subject, HTML and text become live again (saved as a new version).
+                        Brings back this version&apos;s {fieldsLabel} (saved as a new version).
                         {dirty && <strong className="mt-2 block text-warn">Your unsaved edits on this page will be replaced.</strong>}
                     </>
                 }
@@ -619,7 +704,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDetail }) {
                 open={confirmReset}
                 tone="warning"
                 title="Reset to default?"
-                description="Removes your customized subject, HTML and text so this email uses the built-in SeekKrr design again. The delivery choice is kept, and saved versions stay available to restore."
+                description={`Removes your customized ${fieldsLabel} so this email uses the built-in SeekKrr design again. The delivery choice is kept, and saved versions stay available to restore.`}
                 confirmLabel="Reset"
                 onConfirm={() => reset.mutate()}
                 onCancel={() => setConfirmReset(false)}

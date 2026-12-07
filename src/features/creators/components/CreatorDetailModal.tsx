@@ -123,7 +123,7 @@ export function CreatorDetailModal({ open, creatorId, displayName, onClose }: Cr
                                 </DetailList>
                             </section>
 
-                            {collabProfile && <CreatorProfileSection profile={collabProfile} />}
+                            {collabProfile && <CreatorProfileSection profile={collabProfile} userId={creator.user_id} />}
 
                             <section className="space-y-3">
                                 <SectionHeading>

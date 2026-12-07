@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { GitPullRequestArrow, Zap, ExternalLink, CheckCircle2, XCircle, Star, History, Link as LinkIcon, Lock } from "lucide-react";
+import { GitPullRequestArrow, Zap, ExternalLink, CheckCircle2, XCircle, Star, History, Link as LinkIcon, Lock, BadgeCheck } from "lucide-react";
 import { AccessDenied } from "@components/AccessDenied";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -25,7 +25,7 @@ import { useCollabAccess } from "../roles";
 import { MarkerLink } from "../components/CollabPickers";
 import { DrawerSection } from "../components/AdminBits";
 import { deliverableTypeName, humanize, totalPagesOf } from "../utils";
-import { APPLICATION_STATUSES, type AdminCollabApplication, type ApplicationRating } from "../types";
+import { APPLICATION_STATUSES, type AdminCollabApplication, type ApplicationRating, type DeliverableInstagram } from "../types";
 
 const STATUS_OPTIONS: FilterOption[] = APPLICATION_STATUSES.map((s) => ({ value: s, label: humanize(s) }));
 
@@ -44,6 +44,40 @@ function Timeline({ app }: { app: AdminCollabApplication }) {
                 </li>
             ))}
         </ol>
+    );
+}
+
+const IG_METRICS: { key: "views" | "reach" | "likes" | "comments" | "shares" | "saved"; label: string }[] = [
+    { key: "views", label: "Views" },
+    { key: "reach", label: "Reach" },
+    { key: "likes", label: "Likes" },
+    { key: "comments", label: "Comments" },
+    { key: "shares", label: "Shares" },
+    { key: "saved", label: "Saves" },
+];
+
+const igNumber = (v: number | null | undefined) => (typeof v === "number" ? v.toLocaleString("en-IN") : "—");
+
+/** The latest numbers Instagram reports for a deliverable on the creator's connected account. */
+function DeliverableInstagramStats({ ig }: { ig: DeliverableInstagram }) {
+    const latest = ig.latest ?? {};
+    const lastAt = ig.snapshots?.[ig.snapshots.length - 1]?.at ?? null;
+    return (
+        <div className="space-y-1.5 pt-1">
+            <dl className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                {IG_METRICS.map((m) => (
+                    <div key={m.key} className="rounded-md border border-line bg-surface px-2 py-1">
+                        <dt className="text-[11px] text-ink-muted">{m.label}</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-ink">{igNumber(latest[m.key])}</dd>
+                    </div>
+                ))}
+            </dl>
+            <p className="text-xs text-ink-faint">
+                From Instagram{ig.kind === "story" ? " (story)" : ""}
+                {ig.posted_at ? ` · posted ${formatDateTime(ig.posted_at)}` : ""}
+                {lastAt ? ` · ${ig.frozen ? "final numbers" : "as of"} ${formatDateTime(lastAt)}` : ""}
+            </p>
+        </div>
     );
 }
 
@@ -300,7 +334,12 @@ export function CollabApplicationsPage() {
                                             <Tag>{deliverableTypeName(d.type)}</Tag>
                                             <span>{formatDateTime(d.submitted_at)}</span>
                                             {d.auto_check &&
-                                                (d.auto_check.ok ? (
+                                                (d.auto_check.ok && d.auto_check.reason === "connected_account" ? (
+                                                    <span className="inline-flex items-center gap-1 text-good" title="The creator's connected Instagram account posted this">
+                                                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden /> Confirmed by Instagram
+                                                        {d.auto_check.author ? ` (@${d.auto_check.author.replace(/^@/, "")})` : ""}
+                                                    </span>
+                                                ) : d.auto_check.ok ? (
                                                     <span className="inline-flex items-center gap-1 text-good">
                                                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Link verified{d.auto_check.author ? ` (${d.auto_check.author})` : ""}
                                                     </span>
@@ -310,6 +349,7 @@ export function CollabApplicationsPage() {
                                                     </span>
                                                 ))}
                                         </div>
+                                        {d.instagram && <DeliverableInstagramStats ig={d.instagram} />}
                                     </div>
                                 ))}
                             </DrawerSection>
