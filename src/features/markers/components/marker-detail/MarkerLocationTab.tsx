@@ -60,10 +60,10 @@ export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker
         },
         onSuccess: (res) => {
             setConfirming(false);
-            setMoved({ from: marker.region_name ?? marker.region_id ?? null, to: res });
+            setMoved({ from: marker.hotspot_name ?? marker.region_name ?? marker.region_id ?? null, to: res });
             setNewAddress(null);
             const regionChanged = (res.region_id ?? null) !== (marker.region_id ?? null);
-            toast.success(regionChanged ? `Pin moved · now in ${res.region_name ?? "a different region"}` : "Pin moved");
+            toast.success(regionChanged ? `Pin moved · now in ${res.hotspot_name ?? res.region_name ?? "a different region"}` : "Pin moved");
             onSaved();
         },
         onError: (e: Error) => {
@@ -83,7 +83,7 @@ export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker
         <div className="space-y-5">
             {moved && (
                 <Notice tone="good" title="Pin moved">
-                    Region: {moved.from ?? "none"} → {moved.to.region_name ?? moved.to.region_id ?? "none"}. Map data for both regions is being refreshed.
+                    Region: {moved.from ?? "none"} → {moved.to.hotspot_name ?? moved.to.region_name ?? moved.to.region_id ?? "none"}. Map data for both regions is being refreshed.
                 </Notice>
             )}
             <Panel
@@ -137,7 +137,7 @@ export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker
                             value={
                                 marker.region_id ? (
                                     <Link to={`/regions/${marker.region_id}`} className="text-accent-700 hover:underline">
-                                        {marker.region_name ?? marker.region_id}
+                                        {marker.hotspot_name ?? marker.region_name ?? marker.region_id}
                                     </Link>
                                 ) : (
                                     "None"
