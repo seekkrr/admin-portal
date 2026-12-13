@@ -553,7 +553,7 @@ function UsersList() {
             )}
 
             <FilterBar
-                search={{ value: searchInput, onChange: setSearchInput, placeholder: "Search by name or email…" }}
+                search={{ value: searchInput, onChange: setSearchInput, placeholder: "Search by name, email or user ID…" }}
                 chips={chips}
                 onReset={() => {
                     setSearchInput("");
