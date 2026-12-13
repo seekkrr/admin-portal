@@ -52,10 +52,12 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
     const setOwner = useMutation({
         mutationFn: (id: string) => placeDetailApi.update(marker.id, { owner_id: id }),
         onSuccess: (_, id) => {
-            toast.success(id ? "Owner changed" : "Owner removed");
+            toast.success(id ? (business ? `Owner changed · ${business.name ?? "the business"} is theirs too` : "Owner changed") : "Owner removed");
             setNewOwner("");
             setConfirm(null);
             onSaved();
+            // The business, and its other places, moved to the new owner with this one.
+            if (business?.id) queryClient.invalidateQueries({ queryKey: ["collabs-business", business.id] });
         },
         onError: (e: Error) => toast.error(e.message),
     });
@@ -140,7 +142,15 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
                                 if (OBJECT_ID.test(newOwner.trim())) setOwner.mutate(newOwner.trim());
                             }}
                         >
-                            <Field label={ownerId ? "Change owner" : "Set owner"} hint="A user ID." className="flex-1">
+                            <Field
+                                label={ownerId ? "Change owner" : "Set owner"}
+                                hint={
+                                    business
+                                        ? `A user ID. ${business.name ?? "A business"} runs this place, so they become the business's owner too; the current owner leaves its team.`
+                                        : "A user ID."
+                                }
+                                className="flex-1"
+                            >
                                 <TextInput value={newOwner} onChange={(e) => setNewOwner(e.target.value)} placeholder="24-character user ID" className="font-mono" maxLength={24} />
                             </Field>
                             <div className="flex gap-2">

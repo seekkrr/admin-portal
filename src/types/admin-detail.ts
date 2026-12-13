@@ -468,7 +468,10 @@ export interface ExperienceBookingsPage {
 /** Fields GET /markers/{id} returns beyond the shared `Marker` type. */
 export interface MarkerExtras {
     owner_id?: string | null;
+    /** The city people see, even for a place in one of its hotspots. */
     region_name?: string | null;
+    /** The exact hotspot ("Bir-Billing Hotspot 1") when the region is one. */
+    hotspot_name?: string | null;
     creator_name?: string | null;
     rating?: number | null;
     review_count?: number | null;
@@ -513,6 +516,7 @@ export interface MovedMarker {
     location: { type: "Point"; coordinates: [number, number] } | null;
     region_id: string | null;
     region_name: string | null;
+    hotspot_name?: string | null;
     address: string | null;
 }
 
