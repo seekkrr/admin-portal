@@ -168,7 +168,7 @@ export function BusinessApplicationsPage() {
             />
 
             <FilterBar
-                search={{ value: searchInput, onChange: setSearchInput, placeholder: "Search business, contact or email…" }}
+                search={{ value: searchInput, onChange: setSearchInput, placeholder: "Search business, contact, email or user ID…" }}
                 onReset={() => setSearchInput("")}
             />
 

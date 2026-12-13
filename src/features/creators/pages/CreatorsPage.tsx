@@ -213,7 +213,7 @@ export function CreatorsPage() {
             )}
 
             <FilterBar
-                search={{ value: searchInput, onChange: setSearchInput, placeholder: "Search creators by name…" }}
+                search={{ value: searchInput, onChange: setSearchInput, placeholder: "Search creators by name or user ID…" }}
                 chips={chips}
                 onReset={() => {
                     setSearchInput("");
