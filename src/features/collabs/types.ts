@@ -212,6 +212,29 @@ export interface DeliverableInstagram {
     snapshots: { label: "submitted" | "day1" | "day7" | "day30" | "latest" | (string & {}); at: string | null; metrics: InstagramMediaMetrics }[];
 }
 
+/** Numbers YouTube reports for one video or Short. Any may be missing. */
+export interface YouTubeVideoMetrics {
+    views?: number | null;
+    likes?: number | null;
+    comments?: number | null;
+    shares?: number | null;
+    [metric: string]: number | null | undefined;
+}
+
+/** A deliverable read from the creator's connected YouTube channel. */
+export interface DeliverableYouTube {
+    views?: number | null;
+    likes?: number | null;
+    comments?: number | null;
+    /** Only from YouTube Analytics; may be missing. */
+    shares?: number | null;
+    video_id?: string | null;
+    published_at?: string | null;
+    /** No more snapshots will be taken. */
+    frozen?: boolean;
+    snapshots?: { label: "submitted" | "day1" | "day7" | "day30" | "latest" | (string & {}); at: string | null; metrics: YouTubeVideoMetrics }[];
+}
+
 export interface ApplicationDeliverable {
     url: string;
     type: string;
@@ -221,11 +244,13 @@ export interface ApplicationDeliverable {
         platform: string | null;
         author: string | null;
         thumbnail: string | null;
-        /** "connected_account" when the Instagram API confirmed the author. */
+        /** "connected_account" when the Instagram or YouTube API confirmed the author. */
         reason: string | null;
     } | null;
     /** Present when the link is a post/reel/story on the creator's connected Instagram. */
     instagram?: DeliverableInstagram | null;
+    /** Present when the link is a video or Short on the creator's connected YouTube channel. */
+    youtube?: DeliverableYouTube | null;
 }
 
 export interface AdminCollabApplication {

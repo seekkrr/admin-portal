@@ -64,6 +64,11 @@ export const API_ENDPOINTS = {
         BY_USER: (userId: string) => `/api/v2/admin/instagram/${userId}`,
         SYNC: (userId: string) => `/api/v2/admin/instagram/${userId}/sync`,
     },
+    // A creator's YouTube connection and numbers; "Sync now".
+    ADMIN_YOUTUBE: {
+        BY_USER: (userId: string) => `/api/v2/admin/youtube/${userId}`,
+        SYNC: (userId: string) => `/api/v2/admin/youtube/${userId}/sync`,
+    },
     NARRATIVES: {
         BASE: "/api/v2/narratives",
         CREATE: "/api/v2/narratives",
