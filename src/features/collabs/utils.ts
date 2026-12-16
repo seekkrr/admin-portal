@@ -1,6 +1,6 @@
 import { config } from "@/config/env";
 import { formatDate, formatDateTime } from "@/utils/format";
-import { BUSINESS_FEATURE_DEFAULTS, type AdminBusiness, type BusinessFeatures, type CollabsPage, type EntitlementKey } from "./types";
+import { BUSINESS_FEATURE_DEFAULTS, type AdminBusiness, type ApplicationDeliverable, type BusinessFeatures, type CollabsPage, type EntitlementKey } from "./types";
 
 /**
  * Partner Portal link that opens a business in its admin view, where staff act
@@ -188,4 +188,11 @@ export function parseUserIds(text: string): { ids: string[]; bad: string[] } {
         .map((t) => t.trim().toLowerCase())
         .filter(Boolean);
     return { ids: tokens.filter((t) => USER_ID.test(t)), bad: tokens.filter((t) => !USER_ID.test(t)) };
+}
+
+/** A deliverable on YouTube: read from the connected channel, checked as a YouTube link, or a YouTube URL. */
+export function isYouTubeDeliverable(d: Pick<ApplicationDeliverable, "url" | "auto_check" | "youtube">): boolean {
+    if (d.youtube) return true;
+    if (d.auto_check?.platform) return d.auto_check.platform.toLowerCase() === "youtube";
+    return /^(https?:\/\/)?([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\//i.test(d.url ?? "");
 }

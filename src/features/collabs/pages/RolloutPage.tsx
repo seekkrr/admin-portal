@@ -17,6 +17,7 @@ import { collabsAdminService } from "../services/collabs-admin.service";
 import { useCollabAccess } from "../roles";
 import { RegionMultiSelect } from "../components/CollabPickers";
 import { InstagramFlagsPanel } from "../components/InstagramFlagsPanel";
+import { YouTubeFlagsPanel } from "../components/YouTubeFlagsPanel";
 import type {
     AppPlatform,
     AppUpdateSettings,
@@ -494,7 +495,7 @@ export function RolloutPage() {
             <PageHeader
                 icon={Rocket}
                 title="Rollout"
-                description="Feature flag, region rollout, Instagram connect, Partner Portal sections, chat, required app update and collab terms versions"
+                description="Feature flag, region rollout, Instagram and YouTube connect, Partner Portal sections, chat, required app update and collab terms versions"
             />
 
             <PanelState isLoading={flagsQuery.isLoading} error={flagsQuery.error} isEmpty={!flag} emptyIcon={Rocket} emptyText="Feature flag unavailable" onRetry={() => flagsQuery.refetch()}>
@@ -502,6 +503,8 @@ export function RolloutPage() {
             </PanelState>
 
             {flagsQuery.data && <InstagramFlagsPanel flags={flagsQuery.data} />}
+
+            {flagsQuery.data && <YouTubeFlagsPanel flags={flagsQuery.data} />}
 
             <PanelState
                 isLoading={portalQuery.isLoading}
