@@ -6,6 +6,7 @@ import { humanizeStatus } from "@/components/ui/status";
 import type { CollabCreatorProfile, CollabSocialHandle } from "@/types";
 import { instagramStatus } from "../instagram";
 import { InstagramCard } from "./InstagramCard";
+import { YouTubeCard } from "./YouTubeCard";
 
 const n = (value: number | null | undefined) => (value ?? 0).toLocaleString("en-IN");
 
@@ -28,6 +29,13 @@ function HandleState({ social }: { social: CollabSocialHandle }) {
             </Tag>
         );
     }
+    if (social.verified && social.verified_by === "youtube_connect") {
+        return (
+            <Tag tone="good" title="Proved by connecting YouTube in the app">
+                <BadgeCheck className="h-3 w-3" aria-hidden /> YouTube connected
+            </Tag>
+        );
+    }
     if (social.verified) {
         return (
             <Tag tone="good">
@@ -42,7 +50,7 @@ function HandleState({ social }: { social: CollabSocialHandle }) {
             </Tag>
         );
     }
-    // Was verified by connecting Instagram, and the connection has since stopped.
+    // Was verified by connecting Instagram or YouTube, and the connection has since stopped.
     if (social.connection_status && social.connection_status !== "active") {
         const state = instagramStatus(social.connection_status);
         return <Tag tone={state.tone === "neutral" ? "warn" : state.tone}>{state.label}</Tag>;
@@ -59,12 +67,13 @@ function HandleState({ social }: { social: CollabSocialHandle }) {
  * not something staff edit from this screen. Tier and suspension are changed
  * on Collab creators instead.
  *
- * `userId` (the creator's account) lets the Instagram card load the
+ * `userId` (the creator's account) lets the Instagram and YouTube cards load the
  * connection when the profile doesn't carry it, and sync it.
  */
 export function CreatorProfileSection({ profile, userId }: { profile: CollabCreatorProfile; userId?: string | null }) {
     const stats = profile.stats ?? {};
     const instagramHandle = profile.socials.find((s) => s.platform === "instagram");
+    const youtubeHandle = profile.socials.find((s) => s.platform === "youtube");
     const hasHistory = Boolean((stats.redeemed ?? 0) || (stats.completed ?? 0) || (stats.rating_count ?? 0));
 
     return (
@@ -147,6 +156,8 @@ export function CreatorProfileSection({ profile, userId }: { profile: CollabCrea
                 selfReported={instagramHandle?.followers_self_reported}
                 listsInstagram={!!instagramHandle}
             />
+
+            <YouTubeCard userId={userId} youtube={profile.youtube} selfReported={youtubeHandle?.followers_self_reported} listsYouTube={!!youtubeHandle} />
 
             {profile.portfolio.length > 0 && (
                 <div className="space-y-2">

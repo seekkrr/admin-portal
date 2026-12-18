@@ -24,8 +24,8 @@ import { collabsAdminService } from "../services/collabs-admin.service";
 import { useCollabAccess } from "../roles";
 import { MarkerLink } from "../components/CollabPickers";
 import { DrawerSection } from "../components/AdminBits";
-import { deliverableTypeName, humanize, totalPagesOf } from "../utils";
-import { APPLICATION_STATUSES, type AdminCollabApplication, type ApplicationRating, type DeliverableInstagram } from "../types";
+import { deliverableTypeName, humanize, isYouTubeDeliverable, totalPagesOf } from "../utils";
+import { APPLICATION_STATUSES, type AdminCollabApplication, type ApplicationRating, type DeliverableInstagram, type DeliverableYouTube } from "../types";
 
 const STATUS_OPTIONS: FilterOption[] = APPLICATION_STATUSES.map((s) => ({ value: s, label: humanize(s) }));
 
@@ -76,6 +76,37 @@ function DeliverableInstagramStats({ ig }: { ig: DeliverableInstagram }) {
                 From Instagram{ig.kind === "story" ? " (story)" : ""}
                 {ig.posted_at ? ` · posted ${formatDateTime(ig.posted_at)}` : ""}
                 {lastAt ? ` · ${ig.frozen ? "final numbers" : "as of"} ${formatDateTime(lastAt)}` : ""}
+            </p>
+        </div>
+    );
+}
+
+const YT_METRICS: { key: "views" | "likes" | "comments" | "shares"; label: string }[] = [
+    { key: "views", label: "Views" },
+    { key: "likes", label: "Likes" },
+    { key: "comments", label: "Comments" },
+    { key: "shares", label: "Shares" },
+];
+
+/** The latest numbers YouTube reports for a deliverable on the creator's connected channel. */
+function DeliverableYouTubeStats({ yt }: { yt: DeliverableYouTube }) {
+    const lastAt = yt.snapshots?.[yt.snapshots.length - 1]?.at ?? null;
+    // Shares come only from YouTube Analytics; leave the tile out when it isn't there.
+    const metrics = YT_METRICS.filter((m) => m.key !== "shares" || typeof yt.shares === "number");
+    return (
+        <div className="space-y-1.5 pt-1">
+            <dl className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                {metrics.map((m) => (
+                    <div key={m.key} className="rounded-md border border-line bg-surface px-2 py-1">
+                        <dt className="text-[11px] text-ink-muted">{m.label}</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-ink">{igNumber(yt[m.key])}</dd>
+                    </div>
+                ))}
+            </dl>
+            <p className="text-xs text-ink-faint">
+                From YouTube
+                {yt.published_at ? ` · posted ${formatDateTime(yt.published_at)}` : ""}
+                {lastAt ? ` · ${yt.frozen ? "final numbers" : "as of"} ${formatDateTime(lastAt)}` : ""}
             </p>
         </div>
     );
@@ -335,8 +366,11 @@ export function CollabApplicationsPage() {
                                             <span>{formatDateTime(d.submitted_at)}</span>
                                             {d.auto_check &&
                                                 (d.auto_check.ok && d.auto_check.reason === "connected_account" ? (
-                                                    <span className="inline-flex items-center gap-1 text-good" title="The creator's connected Instagram account posted this">
-                                                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden /> Confirmed by Instagram
+                                                    <span
+                                                        className="inline-flex items-center gap-1 text-good"
+                                                        title={`The creator's connected ${isYouTubeDeliverable(d) ? "YouTube channel" : "Instagram account"} posted this`}
+                                                    >
+                                                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden /> Confirmed by {isYouTubeDeliverable(d) ? "YouTube" : "Instagram"}
                                                         {d.auto_check.author ? ` (@${d.auto_check.author.replace(/^@/, "")})` : ""}
                                                     </span>
                                                 ) : d.auto_check.ok ? (
@@ -350,6 +384,7 @@ export function CollabApplicationsPage() {
                                                 ))}
                                         </div>
                                         {d.instagram && <DeliverableInstagramStats ig={d.instagram} />}
+                                        {d.youtube && <DeliverableYouTubeStats yt={d.youtube} />}
                                     </div>
                                 ))}
                             </DrawerSection>

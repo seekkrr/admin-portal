@@ -13,7 +13,8 @@ import { IdLink } from "@/components/ui/IdLink";
 import { formatDateTime } from "@/utils/date";
 import { DetailApiError } from "@/services/admin-detail.service";
 import { Notice } from "@/features/collabs/components/AdminBits";
-import { INSTAGRAM_NOT_CONNECTED, creatorApplicationsService } from "../services/creator-applications.service";
+import { INSTAGRAM_NOT_CONNECTED, YOUTUBE_NOT_CONNECTED, creatorApplicationsService } from "../services/creator-applications.service";
+import { youtubeChannelUrl } from "../youtube";
 import { CreatorProfileSection } from "./CreatorProfileSection";
 import type { CreatorApplication } from "@/types";
 
@@ -27,6 +28,9 @@ interface ApplicationDetailModalProps {
 export function ApplicationDetailModal({ open, application, onClose }: ApplicationDetailModalProps) {
     const queryClient = useQueryClient();
     const [confirm, setConfirm] = useState<"reject" | "delete" | "approve_anyway" | null>(null);
+    // Connections the server said are missing when it refused an approve (what
+    // this modal showed may have been out of date), for this application.
+    const [refused, setRefused] = useState<{ id: string; instagram: boolean; youtube: boolean } | null>(null);
 
     const done = (message: string) => {
         toast.success(message);
@@ -36,14 +40,20 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
     };
 
     const approveMutation = useMutation({
-        mutationFn: ({ id, skipInstagramCheck }: { id: string; skipInstagramCheck: boolean }) =>
-            creatorApplicationsService.approveApplication(id, { skipInstagramCheck }),
+        mutationFn: ({ id, skipInstagramCheck, skipYouTubeCheck }: { id: string; skipInstagramCheck: boolean; skipYouTubeCheck: boolean }) =>
+            creatorApplicationsService.approveApplication(id, { skipInstagramCheck, skipYouTubeCheck }),
         onSuccess: () => done("Application approved"),
         onError: (err: Error, { id }) => {
-            // Blocked because the applicant lists Instagram without connecting it
-            // (what this modal showed may be out of date): offer "Approve anyway".
-            if (err instanceof DetailApiError && err.code === INSTAGRAM_NOT_CONNECTED) {
+            // Blocked because the applicant lists Instagram or YouTube without
+            // connecting it (what this modal showed may be out of date): offer
+            // "Approve anyway".
+            if (err instanceof DetailApiError && (err.code === INSTAGRAM_NOT_CONNECTED || err.code === YOUTUBE_NOT_CONNECTED)) {
+                const instagram = err.code === INSTAGRAM_NOT_CONNECTED;
                 queryClient.invalidateQueries({ queryKey: ["admin-creator-application", id] });
+                setRefused((prev) => {
+                    const base = prev?.id === id ? prev : { id, instagram: false, youtube: false };
+                    return instagram ? { ...base, instagram: true } : { ...base, youtube: true };
+                });
                 setConfirm("approve_anyway");
                 return;
             }
@@ -77,6 +87,7 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
     });
     const profile = detail?.creator_profile ?? null;
     const igCheck = detail?.instagram_check ?? null;
+    const ytCheck = detail?.youtube_check ?? null;
 
     if (!application) return null;
 
@@ -84,6 +95,13 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
     const isBusy = approveMutation.isPending || rejectMutation.isPending || deleteMutation.isPending;
     // Connecting Instagram is required and this applicant lists it without having connected it.
     const instagramBlocks = canAction && !!igCheck?.required && igCheck.has_instagram && !igCheck.connected;
+    // The same for YouTube.
+    const youtubeBlocks = canAction && !!ytCheck?.required && ytCheck.has_youtube && !ytCheck.connected;
+    const refusedHere = refused?.id === application.id ? refused : null;
+    const missingInstagram = instagramBlocks || !!refusedHere?.instagram;
+    const missingYouTube = youtubeBlocks || !!refusedHere?.youtube;
+    const missingNames = [missingInstagram && "Instagram", missingYouTube && "YouTube"].filter(Boolean).join(" and ");
+    const ytChannelUrl = youtubeChannelUrl(ytCheck?.handle, ytCheck?.channel_id);
 
     return (
         <>
@@ -110,7 +128,7 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                                 <Button variant="secondary" icon={XCircle} onClick={() => setConfirm("reject")} disabled={isBusy}>
                                     Reject
                                 </Button>
-                                {instagramBlocks ? (
+                                {instagramBlocks || youtubeBlocks ? (
                                     <Button variant="primary" icon={CheckCircle} onClick={() => setConfirm("approve_anyway")} disabled={isBusy}>
                                         Approve anyway
                                     </Button>
@@ -118,7 +136,7 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                                     <Button
                                         variant="primary"
                                         icon={CheckCircle}
-                                        onClick={() => approveMutation.mutate({ id: application.id, skipInstagramCheck: false })}
+                                        onClick={() => approveMutation.mutate({ id: application.id, skipInstagramCheck: false, skipYouTubeCheck: false })}
                                         loading={approveMutation.isPending}
                                         disabled={isBusy}
                                     >
@@ -144,6 +162,13 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                     <Notice tone="warn" title="Instagram isn't connected">
                         This applicant lists Instagram but hasn&apos;t connected it in the app, and connecting is required. Ask them to connect it, or
                         approve anyway.
+                    </Notice>
+                )}
+
+                {youtubeBlocks && (
+                    <Notice tone="warn" title="YouTube isn't connected">
+                        This applicant lists YouTube but hasn&apos;t connected it in the app, and connecting is required. Ask them to connect it, or approve
+                        anyway.
                     </Notice>
                 )}
 
@@ -199,6 +224,30 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
                                 }
                             />
                         )}
+                        {ytCheck && (
+                            <DetailRow
+                                label="YouTube"
+                                value={
+                                    ytCheck.connected ? (
+                                        <span className="inline-flex flex-wrap items-center gap-2">
+                                            <Tag tone="good">
+                                                <BadgeCheck className="h-3 w-3" aria-hidden /> Connected
+                                            </Tag>
+                                            {ytChannelUrl && (
+                                                <a href={ytChannelUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-accent-700 hover:underline">
+                                                    {ytCheck.handle ? `@${ytCheck.handle.replace(/^@/, "")}` : "Channel"}
+                                                </a>
+                                            )}
+                                        </span>
+                                    ) : (
+                                        <span className="inline-flex flex-wrap items-center gap-2">
+                                            <Tag tone={youtubeBlocks ? "warn" : "neutral"}>Not connected</Tag>
+                                            {ytCheck.has_youtube && <span className="text-xs text-ink-muted">Listed on the application</span>}
+                                        </span>
+                                    )
+                                }
+                            />
+                        )}
                         <DetailRow label="Phone" value={application.phone || "Not provided"} />
                         <DetailRow label="Applied" value={formatDateTime(application.applied_at)} />
                         {application.actioned_at && <DetailRow label="Decided" value={formatDateTime(application.actioned_at)} />}
@@ -248,12 +297,19 @@ export function ApplicationDetailModal({ open, application, onClose }: Applicati
 
             <ConfirmDialog
                 open={open && confirm === "approve_anyway"}
-                title="Approve without Instagram?"
-                description={`${application.name} lists Instagram but hasn't connected it, so we can't confirm the account is theirs.`}
+                title={`Approve without ${missingNames || "Instagram"}?`}
+                description={`${application.name} lists ${missingNames || "Instagram"} but hasn't connected ${missingInstagram && missingYouTube ? "them" : "it"}, so we can't confirm the ${missingInstagram && missingYouTube ? "accounts are" : "account is"} theirs.`}
                 confirmLabel="Approve anyway"
                 tone="warning"
                 isPending={approveMutation.isPending}
-                onConfirm={() => approveMutation.mutate({ id: application.id, skipInstagramCheck: true })}
+                onConfirm={() =>
+                    approveMutation.mutate({
+                        id: application.id,
+                        // Skip only what staff were shown missing; another refusal reopens this naming it.
+                        skipInstagramCheck: missingInstagram || !missingYouTube,
+                        skipYouTubeCheck: missingYouTube,
+                    })
+                }
                 onCancel={() => setConfirm(null)}
             />
 

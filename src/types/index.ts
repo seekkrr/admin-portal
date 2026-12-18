@@ -86,9 +86,9 @@ export interface CollabSocialHandle {
     verification_pending: boolean;
     /** What the creator typed in. Nobody has checked it. */
     followers_self_reported: number | null;
-    /** Read from the platform itself (Instagram connect). Null when nobody has. */
+    /** Read from the platform itself (Instagram or YouTube connect). Null when nobody has. */
     followers_verified?: number | null;
-    /** "instagram_connect" when connecting Instagram proved the handle; null otherwise. */
+    /** "instagram_connect" / "youtube_connect" when connecting the account proved the handle; null otherwise. */
     verified_by?: string | null;
     /** Why a connected handle is no longer verified ("disconnected", "needs_reconnect", ...). */
     connection_status?: string | null;
@@ -158,6 +158,67 @@ export interface InstagramApplicationCheck {
     required: boolean;
 }
 
+// ── YouTube connect ─────────────────────────────────────────
+
+/**
+ * Unlike Instagram, disconnecting YouTube deletes the channel's data (YouTube
+ * policy), so a disconnected or revoked connection carries no numbers.
+ */
+export type YouTubeConnectionStatus = "active" | "disconnected" | "needs_reconnect" | "revoked";
+
+/** The channel's numbers, worked out on each sync. */
+export interface YouTubeSummary {
+    subscribers?: number | null;
+    total_views?: number | null;
+    video_count?: number | null;
+    views_30d?: number | null;
+    watch_minutes_30d?: number | null;
+    shorts_30d?: number | null;
+    avg_short_views?: number | null;
+    /** 0..1 ratio. */
+    engagement_rate?: number | null;
+    top_countries?: InstagramShare[];
+    top_cities?: InstagramShare[];
+    updated_at?: string | null;
+}
+
+export interface YouTubeHistoryEntry {
+    status: string;
+    at: string | null;
+    reason: string | null;
+    handle: string | null;
+}
+
+/** A creator's YouTube connection as staff see it (everything but the token). */
+export interface AdminYouTubeConnection {
+    status: YouTubeConnectionStatus | (string & {});
+    channel_id: string | null;
+    /** Without the "@". */
+    handle: string | null;
+    title: string | null;
+    thumbnail_url: string | null;
+    subscribers: number | null;
+    total_views?: number | null;
+    video_count?: number | null;
+    scopes?: string[];
+    connected_at: string | null;
+    disconnected_at?: string | null;
+    last_synced_at: string | null;
+    sync_error?: string | null;
+    summary: YouTubeSummary | null;
+    history: YouTubeHistoryEntry[];
+}
+
+/** On a creator application: does it list YouTube, and is it connected? */
+export interface YouTubeApplicationCheck {
+    has_youtube: boolean;
+    connected: boolean;
+    handle: string | null;
+    channel_id?: string | null;
+    /** The youtube_connect_required flag is on. */
+    required: boolean;
+}
+
 export interface CollabPortfolioItem {
     url: string;
     caption?: string | null;
@@ -197,6 +258,11 @@ export interface CollabCreatorProfile {
      * (null = never connected); absent everywhere else.
      */
     instagram?: AdminInstagramConnection | null;
+    /**
+     * The YouTube connection. Only the creator application detail sends it
+     * (null = not connected); absent everywhere else.
+     */
+    youtube?: AdminYouTubeConnection | null;
 }
 
 export interface CreatorStats {

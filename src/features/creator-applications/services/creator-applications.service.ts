@@ -1,10 +1,13 @@
 import { api } from "@/services/api";
 import { API_ENDPOINTS } from "@/config/api";
 import { call } from "@/services/admin-detail.service";
-import type { CollabCreatorProfile, CreatorApplication, InstagramApplicationCheck } from "@/types";
+import type { CollabCreatorProfile, CreatorApplication, InstagramApplicationCheck, YouTubeApplicationCheck } from "@/types";
 
 /** The approve call's error code when the applicant lists Instagram but hasn't connected it. */
 export const INSTAGRAM_NOT_CONNECTED = "INSTAGRAM_NOT_CONNECTED";
+
+/** The approve call's error code when the applicant lists YouTube but hasn't connected it. */
+export const YOUTUBE_NOT_CONNECTED = "YOUTUBE_NOT_CONNECTED";
 
 export interface CreatorApplicationsListResponse {
     applications: CreatorApplication[];
@@ -23,6 +26,8 @@ export interface CreatorApplicationDetail {
     creator_profile: CollabCreatorProfile | null;
     /** Null on a backend that predates Instagram connect. */
     instagram_check: InstagramApplicationCheck | null;
+    /** Null on a backend that predates YouTube connect. */
+    youtube_check: YouTubeApplicationCheck | null;
 }
 
 export interface ListCreatorApplicationsParams {
@@ -72,28 +77,36 @@ export const creatorApplicationsService = {
             application: CreatorApplication;
             creator_profile?: CollabCreatorProfile | null;
             instagram_check?: InstagramApplicationCheck | null;
+            youtube_check?: YouTubeApplicationCheck | null;
         }>(API_ENDPOINTS.CREATOR_APPLICATIONS.BY_ID(id));
         return {
             application: response.data.application,
             creator_profile: response.data.creator_profile ?? null,
             instagram_check: response.data.instagram_check ?? null,
+            youtube_check: response.data.youtube_check ?? null,
         };
     },
 
     /**
      * Approve a creator application. Goes through `call()` so a refusal keeps
      * its error code: 409 `INSTAGRAM_NOT_CONNECTED` when the applicant lists
-     * Instagram without connecting it (while connecting is required).
-     * `skipInstagramCheck` approves anyway.
+     * Instagram without connecting it (while connecting is required), and
+     * `YOUTUBE_NOT_CONNECTED` the same for YouTube. `skipInstagramCheck` /
+     * `skipYouTubeCheck` approve anyway.
      */
     approveApplication: (
         id: string,
-        { skipInstagramCheck = false }: { skipInstagramCheck?: boolean } = {}
-    ): Promise<{ success: boolean; application: CreatorApplication }> =>
-        call<{ success: boolean; application: CreatorApplication }>({
+        { skipInstagramCheck = false, skipYouTubeCheck = false }: { skipInstagramCheck?: boolean; skipYouTubeCheck?: boolean } = {}
+    ): Promise<{ success: boolean; application: CreatorApplication }> => {
+        const params = new URLSearchParams();
+        if (skipInstagramCheck) params.set("skip_instagram_check", "true");
+        if (skipYouTubeCheck) params.set("skip_youtube_check", "true");
+        const query = params.toString();
+        return call<{ success: boolean; application: CreatorApplication }>({
             method: "post",
-            url: `${API_ENDPOINTS.CREATOR_APPLICATIONS.APPROVE(id)}${skipInstagramCheck ? "?skip_instagram_check=true" : ""}`,
-        }),
+            url: `${API_ENDPOINTS.CREATOR_APPLICATIONS.APPROVE(id)}${query ? `?${query}` : ""}`,
+        });
+    },
 
     /** Reject a creator application */
     rejectApplication: async (
