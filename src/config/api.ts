@@ -327,11 +327,14 @@ export const API_ENDPOINTS = {
     // ── Screens added in the rebuild (phase 2) ──
     // Push broadcast (admin): POST {title, body, group_key, recipients?, sound?, image?, long_body?, send_at?};
     // check a recipient list: POST {audience, recipients}; default sound: GET, PUT {sound};
+    // added sounds: POST ?label= with the WAV as the body, DELETE /{id};
     // scheduled list (pending) and cancel.
     NOTIFICATIONS: {
         BROADCAST: "/api/v2/notifications/broadcast",
         RESOLVE_RECIPIENTS: "/api/v2/notifications/recipients/resolve",
         SOUND: "/api/v2/notifications/sound",
+        SOUNDS: "/api/v2/notifications/sounds",
+        SOUND_BY_ID: (id: string) => `/api/v2/notifications/sounds/${id}`,
         SCHEDULED: "/api/v2/notifications/scheduled",
         SCHEDULED_BY_ID: (id: string) => `/api/v2/notifications/scheduled/${id}`,
     },

@@ -8,6 +8,7 @@ import { api } from "@/services/api";
 import { PushMessagesPage } from "./pages/PushMessagesPage";
 import { countOf, mergeRecipients, mergeUnmatched, splitEntries } from "./recipients";
 import { pushService } from "./services/push.service";
+import { encodeWav, lengthProblem, nameFromFile } from "./soundFile";
 
 const realAdapter = api.defaults.adapter;
 const realStorage = globalThis.localStorage;
@@ -53,9 +54,28 @@ test("chosen recipients go out under their own group key, never the default grou
     assert.deepEqual(JSON.parse(String(sent[1]?.data)), { audience: "users", recipients: ["a@x.in"] });
 });
 
+test("a sound becomes a 16-bit mono WAV, clipped to full volume", async () => {
+    const bytes = new DataView(await encodeWav(new Float32Array([0, 1, -2]), 44100).arrayBuffer());
+    const text = (at: number) => String.fromCharCode(...[0, 1, 2, 3].map((i) => bytes.getUint8(at + i)));
+    assert.deepEqual([text(0), text(8), text(36)], ["RIFF", "WAVE", "data"]);
+    assert.deepEqual([bytes.byteLength, bytes.getUint32(4, true), bytes.getUint32(24, true), bytes.getUint32(40, true)], [50, 42, 44100, 6]);
+    assert.deepEqual([bytes.getInt16(44, true), bytes.getInt16(46, true), bytes.getInt16(48, true)], [0, 32767, -32767]);
+});
+
+test("a sound over the limit says how long it is", () => {
+    assert.equal(lengthProblem(29, 29), null);
+    assert.match(lengthProblem(31.24, 29) ?? "", /31\.2 seconds\. The limit is 29/);
+    assert.ok(lengthProblem(0, 29));
+    assert.equal(nameFromFile("temple_bell-final.mp3", 40), "temple bell final");
+});
+
 test("the page offers each audience, the sound setting, and names scheduled recipients", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(["push-sound"], { sound: "seekkrr", options: [{ id: "seekkrr", label: "SeekKrr sound" }, { id: "silent", label: "Silent" }] });
+    client.setQueryData(["push-sound"], {
+        sound: "seekkrr",
+        options: [{ id: "seekkrr", label: "SeekKrr sound" }, { id: "silent", label: "Silent" }, { id: "b1", label: "Temple bell", custom: true, url: "https://img.test/b1.wav", seconds: 1.2 }],
+        limits: { seconds: 29, sounds: 10, label: 40 },
+    });
     client.setQueryData(["push-scheduled"], [
         { id: "s1", group_key: "creators", title: "Meetup", body: "Sunday", image: null, long_body: null, send_at: "2027-01-05T10:00:00Z", status: "pending", created_at: null, sent_at: null, sound: null,
           recipients: [{ id: "1", name: "Tara Iyer" }, { id: "2", name: "Om Rao" }, { id: "3", name: "Sia Das" }] },
@@ -74,7 +94,7 @@ test("the page offers each audience, the sound setting, and names scheduled reci
     } finally {
         console.error = original;
     }
-    for (const text of ["People I choose", "Creators I choose", "Businesses I choose", "Default (SeekKrr sound)", "Sound for every push", "3 creators", "Tara Iyer, Om Rao +1"]) {
+    for (const text of ["People I choose", "Creators I choose", "Businesses I choose", "Default (SeekKrr sound)", "Sound for every push", "Play Temple bell", "Remove Temple bell", "Up to 29 seconds", "Up to 10 added sounds (1 so far)", "MP3, WAV or M4A, up to 20 MB", "3 creators", "Tara Iyer, Om Rao +1"]) {
         assert.ok(html.includes(text), text);
     }
 });
