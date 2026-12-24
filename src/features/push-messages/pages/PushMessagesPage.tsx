@@ -17,31 +17,37 @@ import { businessesService } from "@/features/collabs/services/businesses.servic
 import { mediaService } from "@/services/media.service";
 import { formatDateTime, formatRelative } from "@/utils/date";
 import { errorMessage } from "@/utils/errors";
-import { pushService, type BroadcastResult, type ScheduledPush } from "../services/push.service";
+import { RecipientPicker } from "../components/RecipientPicker";
+import { SoundPanel } from "../components/SoundPanel";
+import { countOf, isRecipientAudience } from "../recipients";
+import { pushService, type BroadcastResult, type PushRecipient, type RecipientAudience, type ScheduledPush } from "../services/push.service";
+import { usePushSound } from "../usePushSound";
 
-type Audience = "all" | "region" | "event" | "business";
+type Audience = "all" | "region" | "event" | RecipientAudience;
 
-const AUDIENCE_TEXT: Record<Audience, string> = {
+const AUDIENCE_TEXT: Record<Exclude<Audience, RecipientAudience>, string> = {
     all: "everyone",
     region: "people in this region",
     event: "people going to this event",
-    business: "this business's owner and team",
 };
 
 const PICK_AUDIENCE: Record<Exclude<Audience, "all">, string> = {
     region: "Choose a region.",
     event: "Choose an event.",
-    business: "Choose a business.",
+    users: "Choose at least one person.",
+    creators: "Choose at least one creator.",
+    businesses: "Choose at least one business.",
 };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** What happened to a push sent now, as a toast. */
 function sentToast(res: BroadcastResult, audience: Audience): { ok: boolean; text: string } {
-    if (audience === "business") {
-        if (res.push_enabled === false) return { ok: false, text: "Push isn't set up on this server. It's only in their activity list in the app." };
-        if (!res.sent)
-            return { ok: false, text: "Nobody at this business has notifications on in the app, so no push went out. It's in their activity list in the app." };
+    if (isRecipientAudience(audience)) {
+        // Creators and business teams also get it in their activity list.
+        const listed = audience === "users" ? "" : " It's in their activity list in the app.";
+        if (res.push_enabled === false) return { ok: false, text: `Push isn't set up on this server, so no phone got it.${listed}` };
+        if (!res.sent) return { ok: false, text: `None of them has notifications on in the app, so no push went out.${listed}` };
         return { ok: true, text: `Push sent to ${plural(res.sent, "phone")}` };
     }
     if (res.push_enabled === false) return { ok: false, text: "Push isn't set up on this server, so nothing was sent." };
@@ -78,8 +84,20 @@ function BusinessLabel({ id }: { id: string }) {
     return <IdLink kind="business" id={id} label={q.data?.name} />;
 }
 
-/** "Everyone", or a region, event or business link, from a group key. */
-function AudienceLabel({ groupKey, eventTitles }: { groupKey: string; eventTitles: Map<string, string> }) {
+/** "Everyone", the chosen people, or a region, event or business link. */
+function AudienceLabel({ groupKey, recipients = [], eventTitles }: { groupKey: string; recipients?: PushRecipient[]; eventTitles: Map<string, string> }) {
+    if (isRecipientAudience(groupKey)) {
+        const names = recipients.map((r) => r.name);
+        return (
+            <span className="inline-flex flex-wrap items-center gap-1.5" title={names.join(", ")}>
+                <Tag>{countOf(groupKey, names.length)}</Tag>
+                <span>
+                    {names.slice(0, 2).join(", ")}
+                    {names.length > 2 ? ` +${names.length - 2}` : ""}
+                </span>
+            </span>
+        );
+    }
     if (groupKey === "all") return <Tag tone="brand">Everyone</Tag>;
     const [kind, id] = groupKey.split(":", 2);
     if (kind === "region" && id) {
@@ -135,8 +153,8 @@ function PhonePreview({ title, body, image }: { title: string; body: string; ima
 
 /**
  * Push messages (Settings): send a push to everyone, one region, an event's
- * attendees or one business's team, now or at a set time; see and cancel
- * scheduled pushes.
+ * attendees, or chosen people, creators or businesses, now or at a set time;
+ * see and cancel scheduled pushes; set the notification sound.
  */
 export function PushMessagesPage() {
     const queryClient = useQueryClient();
@@ -144,7 +162,8 @@ export function PushMessagesPage() {
     const [audience, setAudience] = useState<Audience>("all");
     const [regionId, setRegionId] = useState("");
     const [eventId, setEventId] = useState("");
-    const [businessId, setBusinessId] = useState("");
+    const [chosen, setChosen] = useState<Record<RecipientAudience, PushRecipient[]>>({ users: [], creators: [], businesses: [] });
+    const [sound, setSound] = useState("");
     const [title, setTitle] = useState("");
     const [body, setBody] = useState("");
     const [longBody, setLongBody] = useState("");
@@ -170,8 +189,12 @@ export function PushMessagesPage() {
         retry: false,
     });
 
-    const pickedId = audience === "region" ? regionId : audience === "event" ? eventId : audience === "business" ? businessId : "";
-    const groupKey = audience === "all" ? "all" : pickedId ? `${audience}:${pickedId}` : "";
+    const soundSetting = usePushSound();
+    const soundLabel = (id: string | null | undefined) => soundSetting.data?.options.find((o) => o.id === id)?.label ?? id ?? "";
+
+    const recipients = isRecipientAudience(audience) ? chosen[audience] : undefined;
+    const pickedId = audience === "region" ? regionId : audience === "event" ? eventId : "";
+    const groupKey = recipients ? (recipients.length ? audience : "") : audience === "all" ? "all" : pickedId ? `${audience}:${pickedId}` : "";
     const sendAtDate = schedule ? new Date(sendAt) : null;
     const errors = {
         audience: !groupKey && audience !== "all" ? PICK_AUDIENCE[audience] : undefined,
@@ -191,6 +214,7 @@ export function PushMessagesPage() {
         setBody("");
         setLongBody("");
         setImage("");
+        setSound("");
         setSubmitted(false);
     };
 
@@ -200,6 +224,8 @@ export function PushMessagesPage() {
                 title: title.trim(),
                 body: body.trim(),
                 group_key: groupKey,
+                recipients: recipients?.map((r) => r.id),
+                sound: sound || undefined,
                 image: image.trim() || undefined,
                 long_body: longBody.trim() || undefined,
                 send_at: sendAtDate ? sendAtDate.toISOString() : undefined,
@@ -216,7 +242,7 @@ export function PushMessagesPage() {
             if (ok) {
                 toast.success(text);
                 reset();
-            } else if (audience === "business") {
+            } else if (audience === "creators" || audience === "businesses") {
                 // It still reached their activity list, so don't invite a second send.
                 toast.warning(text);
                 reset();
@@ -264,7 +290,9 @@ export function PushMessagesPage() {
         if (valid) setConfirmSend(true);
     };
 
-    const audienceText = AUDIENCE_TEXT[audience];
+    const audienceText = isRecipientAudience(audience)
+        ? `${countOf(audience, chosen[audience].length)}${audience === "businesses" ? " (owners and teams)" : ""}`
+        : AUDIENCE_TEXT[audience];
 
     const columns: DataColumn<ScheduledPush>[] = [
         {
@@ -280,7 +308,7 @@ export function PushMessagesPage() {
                 </div>
             ),
         },
-        { id: "audience", header: "Audience", sortValue: (p) => p.group_key, csv: (p) => p.group_key, cell: (p) => <AudienceLabel groupKey={p.group_key} eventTitles={eventTitles} /> },
+        { id: "audience", header: "Audience", sortValue: (p) => p.group_key, csv: (p) => (p.recipients?.length ? p.recipients.map((r) => r.name).join("; ") : p.group_key), cell: (p) => <AudienceLabel groupKey={p.group_key} recipients={p.recipients} eventTitles={eventTitles} /> },
         {
             id: "send_at",
             header: "Sends",
@@ -292,6 +320,7 @@ export function PushMessagesPage() {
                 </span>
             ),
         },
+        { id: "sound", header: "Sound", defaultHidden: true, sortValue: (p) => p.sound ?? "", cell: (p) => <span className="text-ink-muted">{p.sound ? soundLabel(p.sound) : "Default"}</span> },
         { id: "status", header: "Status", sortValue: (p) => p.status, cell: (p) => <StatusPill status={p.status === "pending" ? "scheduled" : p.status} /> },
         {
             id: "created",
@@ -307,7 +336,7 @@ export function PushMessagesPage() {
 
     return (
         <div className="space-y-5">
-            <PageHeader icon={Megaphone} title="Push messages" description="Send a push to everyone, a region, an event's guests or one business — now or later" />
+            <PageHeader icon={Megaphone} title="Push messages" description="Send a push to everyone, a region, an event's guests, or the people, creators or businesses you choose, now or later" />
 
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
                 <Panel title="New push message" icon={Send}>
@@ -318,7 +347,9 @@ export function PushMessagesPage() {
                                     <option value="all">Everyone</option>
                                     <option value="region">People in a region</option>
                                     <option value="event">People going to an event</option>
-                                    <option value="business">One business</option>
+                                    <option value="users">People I choose</option>
+                                    <option value="creators">Creators I choose</option>
+                                    <option value="businesses">Businesses I choose</option>
                                 </SelectInput>
                             </Field>
                             {audience === "region" && (
@@ -339,25 +370,32 @@ export function PushMessagesPage() {
                                     </SelectInput>
                                 </Field>
                             )}
-                            {audience === "business" && (
-                                <Field
-                                    label="Business"
-                                    htmlFor="push-business"
-                                    required
-                                    error={show(errors.audience)}
-                                    hint="Goes to its owner and team on their phones, and into their activity list in the app."
-                                >
-                                    <EntityPicker
-                                        id="push-business"
-                                        type="business"
-                                        label="Business"
-                                        value={businessId}
-                                        onChange={(id) => setBusinessId(id)}
-                                        invalid={!!show(errors.audience)}
-                                    />
-                                </Field>
-                            )}
                         </div>
+
+                        {isRecipientAudience(audience) && (
+                            <Field
+                                label={{ users: "People", creators: "Creators", businesses: "Businesses" }[audience]}
+                                htmlFor="push-recipients"
+                                required
+                                error={show(errors.audience)}
+                                hint={
+                                    {
+                                        users: "Goes to their phones.",
+                                        creators: "Goes to their phones, and into their activity list in the app.",
+                                        businesses: "Goes to each owner and team on their phones, and into their activity list in the app.",
+                                    }[audience]
+                                }
+                            >
+                                <RecipientPicker
+                                    key={audience}
+                                    id="push-recipients"
+                                    audience={audience}
+                                    value={chosen[audience]}
+                                    onChange={(next) => setChosen((c) => ({ ...c, [audience]: next }))}
+                                    invalid={!!show(errors.audience)}
+                                />
+                            </Field>
+                        )}
 
                         <Field label="Title" required error={show(errors.title)} hint={`${title.length}/${TITLE_MAX}`}>
                             <TextInput value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Diwali trails are live" />
@@ -382,6 +420,17 @@ export function PushMessagesPage() {
                             </div>
                         </Field>
 
+                        <Field label="Sound">
+                            <SelectInput value={sound} onChange={(e) => setSound(e.target.value)} className="sm:max-w-xs">
+                                <option value="">Default{soundSetting.data ? ` (${soundLabel(soundSetting.data.sound)})` : ""}</option>
+                                {soundSetting.data?.options.map((o) => (
+                                    <option key={o.id} value={o.id}>
+                                        {o.label}
+                                    </option>
+                                ))}
+                            </SelectInput>
+                        </Field>
+
                         <div className="space-y-3 rounded-control border border-line p-3">
                             <Switch checked={schedule} onChange={setSchedule} label="Send later" description="Pick when it goes out. Otherwise it is sent as soon as you confirm." />
                             {schedule && (
@@ -402,9 +451,12 @@ export function PushMessagesPage() {
                     </form>
                 </Panel>
 
-                <div className="space-y-2 lg:sticky lg:top-[calc(var(--app-header-h)+1.5rem)] lg:self-start">
-                    <h2 className="text-sm font-semibold text-ink">Preview</h2>
-                    <PhonePreview title={title} body={body} image={image} />
+                <div className="space-y-5 lg:sticky lg:top-[calc(var(--app-header-h)+1.5rem)] lg:self-start">
+                    <div className="space-y-2">
+                        <h2 className="text-sm font-semibold text-ink">Preview</h2>
+                        <PhonePreview title={title} body={body} image={image} />
+                    </div>
+                    <SoundPanel />
                 </div>
             </div>
 
