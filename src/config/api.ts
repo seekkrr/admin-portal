@@ -325,10 +325,13 @@ export const API_ENDPOINTS = {
     // GET ?entity_type=&entity_id=&actor_id=&action=&page=&page_size= → { items, total }
     ADMIN_AUDIT: "/api/v2/admin/audit",
     // ── Screens added in the rebuild (phase 2) ──
-    // Push broadcast (admin): POST {title, body, group_key, image?, long_body?, send_at?};
+    // Push broadcast (admin): POST {title, body, group_key, recipients?, sound?, image?, long_body?, send_at?};
+    // check a recipient list: POST {audience, recipients}; default sound: GET, PUT {sound};
     // scheduled list (pending) and cancel.
     NOTIFICATIONS: {
         BROADCAST: "/api/v2/notifications/broadcast",
+        RESOLVE_RECIPIENTS: "/api/v2/notifications/recipients/resolve",
+        SOUND: "/api/v2/notifications/sound",
         SCHEDULED: "/api/v2/notifications/scheduled",
         SCHEDULED_BY_ID: (id: string) => `/api/v2/notifications/scheduled/${id}`,
     },

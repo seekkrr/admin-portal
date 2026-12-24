@@ -196,7 +196,7 @@ export const NAV_GROUPS: NavGroup[] = [
     {
         group: "Settings",
         items: [
-            { icon: Megaphone, label: "Push messages", to: "/push-messages", roles: [...ADMIN_NAV_ROLES], keywords: ["broadcast", "push", "notifications", "scheduled pushes"] },
+            { icon: Megaphone, label: "Push messages", to: "/push-messages", roles: [...ADMIN_NAV_ROLES], keywords: ["broadcast", "push", "notifications", "scheduled pushes", "notification sound"] },
             { icon: Mail, label: "Email templates", to: "/email-templates", roles: [...ADMIN_NAV_ROLES], detailLabel: "Template" },
             { icon: Rocket, label: "Rollout", to: "/collabs/rollout", roles: [...ADMIN_NAV_ROLES], keywords: ["partner portal sections", "terms", "feature flags", "chat", "ai chat"] },
             { icon: SlidersHorizontal, label: "Match tuning", to: "/collabs/match", roles: [...ADMIN_NAV_ROLES], keywords: ["algorithm"] },
