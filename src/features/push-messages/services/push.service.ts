@@ -29,11 +29,24 @@ export interface RecipientCheck {
     unmatched: UnmatchedRecipient[];
 }
 
+export interface PushSoundOption {
+    id: string;
+    label: string;
+    /** Added in the portal, so it can be removed. */
+    custom?: boolean;
+    url?: string | null;
+    seconds?: number | null;
+}
+
 export interface PushSound {
     /** The default for every push. */
     sound: string;
-    options: { id: string; label: string }[];
+    options: PushSoundOption[];
+    /** For added sounds; missing on servers that don't take them yet. */
+    limits?: { seconds: number; sounds: number; label: number };
 }
+
+const toSound = (data: PushSound): PushSound => ({ sound: data.sound, options: data.options ?? [], limits: data.limits });
 
 export interface BroadcastInput {
     title: string;
@@ -89,11 +102,23 @@ export const pushService = {
     },
     async sound(): Promise<PushSound> {
         const { data } = await api.get<PushSound>(API_ENDPOINTS.NOTIFICATIONS.SOUND);
-        return { sound: data.sound, options: data.options ?? [] };
+        return toSound(data);
     },
     async setSound(sound: string): Promise<PushSound> {
         const { data } = await api.put<PushSound>(API_ENDPOINTS.NOTIFICATIONS.SOUND, { sound });
-        return { sound: data.sound, options: data.options ?? [] };
+        return toSound(data);
+    },
+    async addSound(label: string, wav: Blob): Promise<PushSound> {
+        const { data } = await api.post<PushSound>(API_ENDPOINTS.NOTIFICATIONS.SOUNDS, wav, {
+            params: { label },
+            headers: { "Content-Type": "audio/wav" },
+            timeout: 120_000,
+        });
+        return toSound(data);
+    },
+    async removeSound(id: string): Promise<PushSound> {
+        const { data } = await api.delete<PushSound>(API_ENDPOINTS.NOTIFICATIONS.SOUND_BY_ID(id));
+        return toSound(data);
     },
     async scheduled(): Promise<ScheduledPush[]> {
         const { data } = await api.get<{ scheduled?: ScheduledPush[] }>(API_ENDPOINTS.NOTIFICATIONS.SCHEDULED);

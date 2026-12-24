@@ -21,7 +21,8 @@ import { RecipientPicker } from "../components/RecipientPicker";
 import { SoundPanel } from "../components/SoundPanel";
 import { countOf, isRecipientAudience } from "../recipients";
 import { pushService, type BroadcastResult, type PushRecipient, type RecipientAudience, type ScheduledPush } from "../services/push.service";
-import { usePushSound } from "../usePushSound";
+import { PlayButton } from "../components/PlayButton";
+import { soundUrl, usePushSound } from "../usePushSound";
 
 type Audience = "all" | "region" | "event" | RecipientAudience;
 
@@ -163,7 +164,7 @@ export function PushMessagesPage() {
     const [regionId, setRegionId] = useState("");
     const [eventId, setEventId] = useState("");
     const [chosen, setChosen] = useState<Record<RecipientAudience, PushRecipient[]>>({ users: [], creators: [], businesses: [] });
-    const [sound, setSound] = useState("");
+    const [pickedSound, setSound] = useState("");
     const [title, setTitle] = useState("");
     const [body, setBody] = useState("");
     const [longBody, setLongBody] = useState("");
@@ -191,6 +192,12 @@ export function PushMessagesPage() {
 
     const soundSetting = usePushSound();
     const soundLabel = (id: string | null | undefined) => soundSetting.data?.options.find((o) => o.id === id)?.label ?? id ?? "";
+    // A sound removed after it was picked goes back to the default.
+    const sound = soundSetting.data?.options.some((o) => o.id === pickedSound) ? pickedSound : "";
+    // The sound this message will play, if the browser can play it too.
+    const messageSound = soundSetting.data?.options.find((o) => o.id === (sound || soundSetting.data?.sound));
+    const messageSoundUrl = soundUrl(messageSound);
+    const heard = messageSound && messageSoundUrl ? { url: messageSoundUrl, label: messageSound.label } : null;
 
     const recipients = isRecipientAudience(audience) ? chosen[audience] : undefined;
     const pickedId = audience === "region" ? regionId : audience === "event" ? eventId : "";
@@ -420,15 +427,18 @@ export function PushMessagesPage() {
                             </div>
                         </Field>
 
-                        <Field label="Sound">
-                            <SelectInput value={sound} onChange={(e) => setSound(e.target.value)} className="sm:max-w-xs">
-                                <option value="">Default{soundSetting.data ? ` (${soundLabel(soundSetting.data.sound)})` : ""}</option>
-                                {soundSetting.data?.options.map((o) => (
-                                    <option key={o.id} value={o.id}>
-                                        {o.label}
-                                    </option>
-                                ))}
-                            </SelectInput>
+                        <Field label="Sound" htmlFor="push-sound">
+                            <div className="flex items-center gap-2 sm:max-w-xs">
+                                <SelectInput id="push-sound" value={sound} onChange={(e) => setSound(e.target.value)}>
+                                    <option value="">Default{soundSetting.data ? ` (${soundLabel(soundSetting.data.sound)})` : ""}</option>
+                                    {soundSetting.data?.options.map((o) => (
+                                        <option key={o.id} value={o.id}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                                </SelectInput>
+                                {heard && <PlayButton url={heard.url} name={heard.label} />}
+                            </div>
                         </Field>
 
                         <div className="space-y-3 rounded-control border border-line p-3">
