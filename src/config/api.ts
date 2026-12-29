@@ -337,6 +337,14 @@ export const API_ENDPOINTS = {
         SOUND_BY_ID: (id: string) => `/api/v2/notifications/sounds/${id}`,
         SCHEDULED: "/api/v2/notifications/scheduled",
         SCHEDULED_BY_ID: (id: string) => `/api/v2/notifications/scheduled/${id}`,
+        // Automatic pushes: rules admins add, and the ones the app already sends (builtins).
+        AUTOMATIONS: "/api/v2/notifications/automations",
+        AUTOMATION_BY_ID: (id: string) => `/api/v2/notifications/automations/${id}`,
+        AUTOMATION_ENABLED: (id: string) => `/api/v2/notifications/automations/${id}/enabled`,
+        AUTOMATION_HISTORY: (id: string) => `/api/v2/notifications/automations/${id}/history`,
+        AUTOMATION_TEST: "/api/v2/notifications/automations/test",
+        AUTOMATION_PREVIEW: "/api/v2/notifications/automations/preview",
+        AUTOMATION_BUILTIN: (key: string) => `/api/v2/notifications/automations/builtins/${key}`,
     },
     // Place categories (admin list/create/update; public = active only).
     CATEGORIES: {

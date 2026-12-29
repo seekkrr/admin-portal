@@ -48,6 +48,15 @@ export interface PushSound {
 
 const toSound = (data: PushSound): PushSound => ({ sound: data.sound, options: data.options ?? [], limits: data.limits });
 
+/** What a tap opens: a screen, with the record's id or a web page's link. */
+export interface PushOpen {
+    screen: string;
+    id?: string | null;
+    /** The record's name, from the server. */
+    name?: string | null;
+    url?: string | null;
+}
+
 export interface BroadcastInput {
     title: string;
     body: string;
@@ -56,6 +65,8 @@ export interface BroadcastInput {
     recipients?: string[];
     /** Omit for the default sound. */
     sound?: string;
+    /** Omit to just open the app. */
+    open?: PushOpen;
     image?: string;
     long_body?: string;
     /** ISO time (UTC); omit to send now. */
@@ -83,6 +94,7 @@ export interface ScheduledPush {
     image: string | null;
     long_body: string | null;
     sound?: string | null;
+    open?: PushOpen | null;
     recipients?: PushRecipient[];
     send_at: string | null;
     status: string;
