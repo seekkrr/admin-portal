@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -38,7 +38,20 @@ function distance(a: [number, number], b: [number, number]): number {
 }
 
 /** Move the pin (search, click or drag), then save; the server works out the region again. */
-export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker & MarkerExtras; canEdit: boolean; onSaved: () => void }) {
+export function MarkerLocationTab({
+    marker,
+    canEdit,
+    onSaved,
+    onMove,
+    onDirtyChange,
+}: {
+    marker: Marker & MarkerExtras;
+    canEdit: boolean;
+    onSaved: () => void;
+    /** Saves the pin somewhere else than the place itself (a place request, which isn't on the map yet). */
+    onMove?: (lat: number, lng: number, address?: string) => Promise<MovedMarker>;
+    onDirtyChange?: (dirty: boolean) => void;
+}) {
     const current = (marker.location?.coordinates ?? null) as [number, number] | null;
     const [pin, setPin] = useState<[number, number] | null>(current);
     const [newAddress, setNewAddress] = useState<string | null>(null);
@@ -51,12 +64,17 @@ export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker
     const center = useMemo<[number, number] | null>(() => (lon !== undefined && lat !== undefined ? [lon, lat] : null), [lon, lat]);
 
     const changed = !!pin && (!current || pin[0] !== current[0] || pin[1] !== current[1]);
+    useEffect(() => {
+        onDirtyChange?.(changed);
+        return () => onDirtyChange?.(false);
+    }, [changed, onDirtyChange]);
     const far = changed && current && pin ? distance(current, pin) : 0;
 
     const save = useMutation({
         mutationFn: () => {
             if (!pin) throw new Error("Pick a spot first");
-            return placeDetailApi.move(marker.id, pin[1], pin[0], useAddress && newAddress ? newAddress : undefined);
+            const address = useAddress && newAddress ? newAddress : undefined;
+            return onMove ? onMove(pin[1], pin[0], address) : placeDetailApi.move(marker.id, pin[1], pin[0], address);
         },
         onSuccess: (res) => {
             setConfirming(false);
@@ -83,7 +101,7 @@ export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker
         <div className="space-y-5">
             {moved && (
                 <Notice tone="good" title="Pin moved">
-                    Region: {moved.from ?? "none"} → {moved.to.hotspot_name ?? moved.to.region_name ?? moved.to.region_id ?? "none"}. Map data for both regions is being refreshed.
+                    Region: {moved.from ?? "none"} → {moved.to.hotspot_name ?? moved.to.region_name ?? moved.to.region_id ?? "none"}.{!onMove && " Map data for both regions is being refreshed."}
                 </Notice>
             )}
             <Panel
@@ -198,7 +216,11 @@ export function MarkerLocationTab({ marker, canEdit, onSaved }: { marker: Marker
             <ConfirmDialog
                 open={confirming}
                 title="Move this place?"
-                description={`The pin moves ${metres(far) ?? ""}. If it lands in another region, the place moves to that region and both regions' map data is refreshed.`}
+                description={
+                    onMove
+                        ? `The pin moves ${metres(far) ?? ""}. The region is worked out again from the new spot.`
+                        : `The pin moves ${metres(far) ?? ""}. If it lands in another region, the place moves to that region and both regions' map data is refreshed.`
+                }
                 confirmLabel="Move place"
                 isPending={save.isPending}
                 onConfirm={() => save.mutate()}

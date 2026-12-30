@@ -7,7 +7,7 @@ import type { CollabCreatorProfile } from "@/types";
 
 // ── Change history (GET /api/v2/admin/audit) ───────────────
 
-export type AuditEntityType = "user" | "business" | "place" | "quest" | "experience" | "event" | "region" | "collab";
+export type AuditEntityType = "user" | "business" | "place" | "quest" | "experience" | "event" | "region" | "collab" | "place_request";
 
 export interface AuditEntry {
     id: string;

@@ -930,6 +930,15 @@ export interface MarkerApplication {
     updated_at: string | null;
 }
 
+/** GET/PATCH /markers/applications/{id} for staff. */
+export interface MarkerApplicationDetail extends MarkerApplication {
+    /** The place it becomes when approved, staff edits included. Missing on an older server. */
+    place?: Marker;
+    /** The business it's linked to on approval: staff's choice, else the one that asked. */
+    business?: { id: string; name: string | null } | null;
+    requested_by_business?: { id: string; name: string | null } | null;
+}
+
 export interface MarkersListResponse {
     success: boolean;
     markers: Marker[];
