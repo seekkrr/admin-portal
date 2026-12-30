@@ -37,6 +37,17 @@ const toChatSettings = ({ audiences, ai_ready, updated_at }: ChatSettingsRespons
     updated_at: updated_at ?? null,
 });
 
+type FeatureFlagResponse = Omit<FeatureFlag, "min_app_versions"> & {
+    min_app_versions?: Partial<FeatureFlag["min_app_versions"]> | null;
+    /** The single number a server from before the split sends for both platforms. */
+    min_app_version?: string | null;
+};
+
+export const toFeatureFlag = ({ min_app_versions, min_app_version, ...flag }: FeatureFlagResponse): FeatureFlag => {
+    const versions = min_app_versions ?? { android: min_app_version, ios: min_app_version };
+    return { ...flag, min_app_versions: { android: versions.android || null, ios: versions.ios || null } };
+};
+
 type AppUpdateResponse = Partial<Record<"android" | "ios", Partial<AppUpdatePlatform>>> & {
     updated_at?: string | null;
     success?: boolean;
@@ -88,13 +99,13 @@ export const platformConfigService = {
     },
 
     listFlags: async (): Promise<FeatureFlag[]> => {
-        const { data } = await api.get<{ flags: FeatureFlag[] }>(API_ENDPOINTS.PLATFORM_CONFIG.FEATURES_ADMIN);
-        return data.flags ?? [];
+        const { data } = await api.get<{ flags: FeatureFlagResponse[] }>(API_ENDPOINTS.PLATFORM_CONFIG.FEATURES_ADMIN);
+        return (data.flags ?? []).map(toFeatureFlag);
     },
 
     updateFlag: async (key: string, payload: UpdateFeatureFlagPayload): Promise<FeatureFlag> => {
-        const { data } = await api.put<{ flag: FeatureFlag }>(API_ENDPOINTS.PLATFORM_CONFIG.FEATURE_BY_KEY(key), payload);
-        return data.flag;
+        const { data } = await api.put<{ flag: FeatureFlagResponse }>(API_ENDPOINTS.PLATFORM_CONFIG.FEATURE_BY_KEY(key), payload);
+        return toFeatureFlag(data.flag);
     },
 
     getTerms: async (): Promise<TermsMap> => {
