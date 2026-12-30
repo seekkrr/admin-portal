@@ -325,12 +325,26 @@ export const API_ENDPOINTS = {
     // GET ?entity_type=&entity_id=&actor_id=&action=&page=&page_size= → { items, total }
     ADMIN_AUDIT: "/api/v2/admin/audit",
     // ── Screens added in the rebuild (phase 2) ──
-    // Push broadcast (admin): POST {title, body, group_key, image?, long_body?, send_at?};
+    // Push broadcast (admin): POST {title, body, group_key, recipients?, sound?, image?, long_body?, send_at?};
+    // check a recipient list: POST {audience, recipients}; default sound: GET, PUT {sound};
+    // added sounds: POST ?label= with the WAV as the body, DELETE /{id};
     // scheduled list (pending) and cancel.
     NOTIFICATIONS: {
         BROADCAST: "/api/v2/notifications/broadcast",
+        RESOLVE_RECIPIENTS: "/api/v2/notifications/recipients/resolve",
+        SOUND: "/api/v2/notifications/sound",
+        SOUNDS: "/api/v2/notifications/sounds",
+        SOUND_BY_ID: (id: string) => `/api/v2/notifications/sounds/${id}`,
         SCHEDULED: "/api/v2/notifications/scheduled",
         SCHEDULED_BY_ID: (id: string) => `/api/v2/notifications/scheduled/${id}`,
+        // Automatic pushes: rules admins add, and the ones the app already sends (builtins).
+        AUTOMATIONS: "/api/v2/notifications/automations",
+        AUTOMATION_BY_ID: (id: string) => `/api/v2/notifications/automations/${id}`,
+        AUTOMATION_ENABLED: (id: string) => `/api/v2/notifications/automations/${id}/enabled`,
+        AUTOMATION_HISTORY: (id: string) => `/api/v2/notifications/automations/${id}/history`,
+        AUTOMATION_TEST: "/api/v2/notifications/automations/test",
+        AUTOMATION_PREVIEW: "/api/v2/notifications/automations/preview",
+        AUTOMATION_BUILTIN: (key: string) => `/api/v2/notifications/automations/builtins/${key}`,
     },
     // Place categories (admin list/create/update; public = active only).
     CATEGORIES: {
