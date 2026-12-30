@@ -94,6 +94,7 @@ export const API_ENDPOINTS = {
         APPLICATION_BY_ID: (id: string) => `/api/v2/markers/applications/${id}`,
         APPLICATION_APPROVE: (id: string) => `/api/v2/markers/applications/${id}/approve`,
         APPLICATION_REJECT: (id: string) => `/api/v2/markers/applications/${id}/reject`,
+        APPLICATION_BUSINESS: (id: string) => `/api/v2/markers/applications/${id}/business`,
     },
     // ── Section 9: Content Moderation — Reviews ──
     REVIEWS: {

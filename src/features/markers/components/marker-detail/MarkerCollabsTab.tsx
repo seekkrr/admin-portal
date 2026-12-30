@@ -10,14 +10,14 @@ import { calendarDate, count } from "@/components/detail/detailFormat";
 import { collabsAdminService } from "@/features/collabs/services/collabs-admin.service";
 import { experiencesAdminService } from "@/features/collabs/services/experiences-admin.service";
 import type { AdminCollab, AdminExperience } from "@/features/collabs/types";
-import { useMarkerBusiness } from "./useMarkerBusiness";
+import { useMarkerBusiness, type MarkerBusinessRef } from "./useMarkerBusiness";
 
 type ExperienceRow = AdminExperience & { marker_id?: string | null };
 
 /** Collabs and experiences that happen at this place. */
-export function MarkerCollabsTab({ markerId }: { markerId: string }) {
+export function MarkerCollabsTab({ markerId, knownBusiness }: { markerId: string; knownBusiness?: MarkerBusinessRef | null }) {
     const navigate = useNavigate();
-    const { business, isLoading } = useMarkerBusiness(markerId);
+    const { business, isLoading } = useMarkerBusiness(markerId, knownBusiness);
 
     const collabs = useQuery({
         queryKey: ["collabs-admin-collabs", { business_id: business?.id, page: 1 }],

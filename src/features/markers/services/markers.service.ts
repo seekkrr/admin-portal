@@ -68,6 +68,12 @@ export const markersService = {
         return data.application;
     },
 
+    /** Create a business filled in from the requested place, and assign it (admins). */
+    createApplicationBusiness: async (id: string, payload: { name: string; owner_user_id?: string }): Promise<MarkerApplicationDetail> => {
+        const { data } = await api.post(API_ENDPOINTS.MARKERS.APPLICATION_BUSINESS(id), payload);
+        return data.application;
+    },
+
     /** `business_link_failed`: the place went live but couldn't be linked to its business. */
     approveApplication: async (id: string): Promise<MarkerApplication & { business_link_failed: boolean }> => {
         const { data } = await api.post(API_ENDPOINTS.MARKERS.APPLICATION_APPROVE(id));
