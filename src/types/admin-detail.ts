@@ -7,7 +7,7 @@ import type { CollabCreatorProfile } from "@/types";
 
 // ── Change history (GET /api/v2/admin/audit) ───────────────
 
-export type AuditEntityType = "user" | "business" | "place" | "quest" | "experience" | "event" | "region" | "collab";
+export type AuditEntityType = "user" | "business" | "place" | "quest" | "experience" | "event" | "region" | "collab" | "place_request";
 
 export interface AuditEntry {
     id: string;
@@ -467,6 +467,8 @@ export interface ExperienceBookingsPage {
 
 /** Fields GET /markers/{id} returns beyond the shared `Marker` type. */
 export interface MarkerExtras {
+    /** The business that runs it (staff only); null = none, missing = an older server. */
+    business?: { id: string; name: string | null } | null;
     owner_id?: string | null;
     /** The city people see, even for a place in one of its hotspots. */
     region_name?: string | null;

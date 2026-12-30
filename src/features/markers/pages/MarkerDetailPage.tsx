@@ -140,7 +140,7 @@ export function MarkerDetailPage() {
                 {tab === "location" && <MarkerLocationTab marker={marker} canEdit={isAdmin} onSaved={refresh} />}
                 {tab === "photos" && <MarkerPhotosTab marker={marker} canEdit={isAdmin} onSaved={refresh} />}
                 {tab === "owner" && <MarkerOwnerTab marker={marker} canEdit={isAdmin} onSaved={refresh} />}
-                {tab === "collabs" && <MarkerCollabsTab markerId={marker.id} />}
+                {tab === "collabs" && <MarkerCollabsTab markerId={marker.id} knownBusiness={marker.business} />}
                 {tab === "activity" && <MarkerActivityTab marker={marker} canEdit={isAdmin} />}
                 {tab === "history" && <ChangeHistoryPanel entityType="place" entityId={marker.id} />}
             </div>

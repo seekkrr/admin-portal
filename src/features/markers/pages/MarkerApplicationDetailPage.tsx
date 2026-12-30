@@ -1,42 +1,34 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Clock, ExternalLink, Globe, Image as ImageIcon, IndianRupee, Info, MapPin, MapPinPlus, Phone, X } from "lucide-react";
+import { Check, MapPin, MapPinPlus, X } from "lucide-react";
 import { useAuthStore } from "@store/auth.store";
 import { markersService } from "../services/markers.service";
 import { PlaceRequestStatus } from "../components/PlaceRequestStatus";
-import { GeoMap } from "@/components/maps/GeoMap";
+import { MarkerDetailsTab } from "../components/marker-detail/MarkerDetailsTab";
+import { MarkerLocationTab } from "../components/marker-detail/MarkerLocationTab";
+import { MarkerPhotosTab } from "../components/marker-detail/MarkerPhotosTab";
+import { RequestBusinessTab } from "../components/place-request/RequestBusinessTab";
+import { RequestInfoTab } from "../components/place-request/RequestInfoTab";
+import { ChangeHistoryPanel } from "@/components/detail/ChangeHistoryPanel";
+import { NotAvailableNotice } from "@/components/detail/DetailStates";
+import { useDetailTab } from "@/components/detail/useDetailTab";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { DetailList, DetailRow, Panel } from "@/components/ui/Panel";
+import { Panel } from "@/components/ui/Panel";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/ui/States";
-import { Tag } from "@/components/ui/StatusPill";
-import { IdLink } from "@/components/ui/IdLink";
+import { Tabs } from "@/components/ui/Tabs";
 import { usePageTitle } from "@/hooks/usePageTitle";
-import { formatDateTime, formatTime, toDate } from "@/utils/date";
+import type { Marker, MarkerApplicationDetail } from "@/types";
+import type { MarkerExtras, MovedMarker } from "@/types/admin-detail";
 
 const REVIEW_ROLES = ["admin", "super_admin", "moderator"];
+const TABS = ["details", "location", "photos", "business", "request", "history"] as const;
+type Tab = (typeof TABS)[number];
 
-function ExternalAnchor({ href, children }: { href: string; children: ReactNode }) {
-    return (
-        <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 break-all text-accent-700 hover:underline">
-            {children}
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        </a>
-    );
-}
-
-function IconLabel({ icon: Icon, children }: { icon: typeof Globe; children: ReactNode }) {
-    return (
-        <span className="inline-flex items-center gap-2">
-            <Icon className="h-4 w-4 shrink-0 text-accent-600" aria-hidden />
-            {children}
-        </span>
-    );
-}
-
+/** One place request, laid out like the place page: edit it and choose its business, then approve or reject. */
 export function MarkerApplicationDetailPage() {
     const { appId: appIdParam } = useParams<{ appId: string }>();
     const appId = appIdParam ?? "";
@@ -45,6 +37,8 @@ export function MarkerApplicationDetailPage() {
     const { user } = useAuthStore();
     const canReview = !!user?.role?.some((r) => REVIEW_ROLES.includes(r));
 
+    const [tab, setTab] = useDetailTab<Tab>(TABS, "details");
+    const [dirty, setDirty] = useState(false);
     const [showApprove, setShowApprove] = useState(false);
     const [showReject, setShowReject] = useState(false);
 
@@ -65,9 +59,15 @@ export function MarkerApplicationDetailPage() {
 
     const approveMutation = useMutation({
         mutationFn: () => markersService.approveApplication(appId),
-        onSuccess: () => {
+        onSuccess: (approved) => {
             afterChange();
             queryClient.invalidateQueries({ queryKey: ["admin-markers"] });
+            if (application?.business) queryClient.invalidateQueries({ queryKey: ["collabs-business", application.business.id] });
+            if (approved.business_link_failed && approved.marker_id) {
+                toast.error("The place is live, but it couldn't be linked to its business. Link it here.");
+                navigate(`/markers/${approved.marker_id}?tab=owner`, { replace: true });
+                return;
+            }
             toast.success("Place request approved — the place is live");
             navigate("/markers/applications", { replace: true });
         },
@@ -109,211 +109,121 @@ export function MarkerApplicationDetailPage() {
         );
     }
 
-    const coords = application.proposed_location?.coordinates ?? null;
-
-    // Photos can arrive under several field names depending on the app version.
-    const appMedia = (application as { media?: unknown[] }).media;
-    const info = application.additional_info || {};
-    const rawPhotos: unknown[] =
-        Array.isArray(application.photos) && application.photos.length > 0
-            ? application.photos
-            : Array.isArray(appMedia) && appMedia.length > 0
-              ? appMedia
-              : Array.isArray(info.media) && info.media.length > 0
-                ? info.media
-                : Array.isArray(info.photos) && info.photos.length > 0
-                  ? info.photos
-                  : [];
-    const photos = rawPhotos.filter((p): p is string => typeof p === "string" && p.length > 0);
+    const place = application.place as (Marker & MarkerExtras) | undefined;
     const isOpen = application.status === "pending" || application.status === "under_review";
-
-    const websiteUrl = typeof info.website_url === "string" ? info.website_url : null;
-    const contact = typeof info.contact === "string" ? info.contact : null;
-    const minExpense = info.min_expense as number | string | null | undefined;
-    const maxExpense = info.max_expense as number | string | null | undefined;
-    const opensAt = typeof info.opens_at === "string" ? info.opens_at : null;
-    const closesAt = typeof info.closes_at === "string" ? info.closes_at : null;
-
-    const hasExpense = (minExpense !== null && minExpense !== undefined) || (maxExpense !== null && maxExpense !== undefined);
-    const expenseLabel = hasExpense ? `₹${minExpense ?? "?"} – ₹${maxExpense ?? "?"}` : null;
-
-    // Opening hours may be a time ("09:00") or a full timestamp.
-    const fmtHour = (v: string | null): string => (!v ? "?" : toDate(v) ? formatTime(v) : v);
-    const hoursLabel = opensAt || closesAt ? `${fmtHour(opensAt)} – ${fmtHour(closesAt)}` : null;
-
-    const lat = coords ? coords[1] : null;
-    const lon = coords ? coords[0] : null;
-    const googleMapsUrl = lat !== null && lon !== null ? `https://www.google.com/maps/search/?api=1&query=${lat},${lon}` : null;
-
-    const SHOWN = new Set(["website_url", "contact", "map_url", "min_expense", "max_expense", "opens_at", "closes_at", "tags", "media", "photos"]);
-    const rest = Object.fromEntries(Object.entries(info).filter(([k]) => !SHOWN.has(k)));
-    const tags = Array.isArray(info.tags) ? info.tags.filter((t): t is string => typeof t === "string") : [];
+    const canEdit = canReview && isOpen;
+    const cover = (place?.media ?? application.photos)?.find(Boolean);
     const categories = application.proposed_categories ?? [];
+    const businessName = application.business ? (application.business.name ?? "its business") : null;
+
+    const store = (saved: MarkerApplicationDetail) => {
+        queryClient.setQueryData(["marker-application-detail", appId], saved);
+        queryClient.invalidateQueries({ queryKey: ["admin-marker-applications"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-audit", "place_request", appId] });
+        return saved;
+    };
+    const saveEdits = async (changes: Record<string, unknown>) => store(await markersService.updateApplication(appId, changes));
+    const createBusiness = async (payload: { name: string; owner_user_id?: string }) => {
+        const saved = store(await markersService.createApplicationBusiness(appId, payload));
+        queryClient.invalidateQueries({ queryKey: ["collabs-businesses"] });
+        return saved;
+    };
+    const movePin = async (lat: number, lng: number, address?: string): Promise<MovedMarker> => {
+        const saved = await saveEdits({ location: { lat, lng }, ...(address !== undefined ? { address } : {}) });
+        if (!saved.place) throw new Error("The server didn't return the moved pin.");
+        return saved.place as unknown as MovedMarker;
+    };
+    // saveEdits already put the saved request in the cache.
+    const onSaved = () => {};
 
     return (
         <div className="space-y-5">
-            <PageHeader
-                icon={MapPinPlus}
-                title={application.proposed_title}
-                badge={<PlaceRequestStatus status={application.status} />}
-                description={categories.length ? <span className="capitalize">{categories.join(", ")}</span> : "No category"}
-                actions={
-                    canReview &&
-                    isOpen && (
-                        <Button variant="secondary" icon={X} onClick={() => setShowReject(true)}>
-                            Reject
-                        </Button>
-                    )
-                }
-                primaryAction={
-                    canReview &&
-                    isOpen && (
-                        <Button variant="primary" icon={Check} onClick={() => setShowApprove(true)}>
-                            Approve
-                        </Button>
-                    )
-                }
-            />
+            <div className="flex items-start gap-4">
+                {cover ? (
+                    <img src={cover} alt="" className="h-14 w-14 shrink-0 rounded-card border border-line object-cover" />
+                ) : (
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-card bg-brand-900 text-white">
+                        <MapPinPlus className="h-6 w-6" aria-hidden />
+                    </span>
+                )}
+                <PageHeader
+                    className="min-w-0 flex-1"
+                    title={application.proposed_title}
+                    badge={<PlaceRequestStatus status={application.status} />}
+                    description={
+                        <>
+                            {categories.join(", ") || "No category"}
+                            {place?.region_name ? ` · ${place.region_name}` : ""}
+                            {businessName ? ` · ${businessName}` : ""}
+                        </>
+                    }
+                    actions={
+                        canEdit && (
+                            <Button variant="secondary" icon={X} onClick={() => setShowReject(true)}>
+                                Reject
+                            </Button>
+                        )
+                    }
+                    primaryAction={
+                        canEdit && (
+                            <Button
+                                variant="primary"
+                                icon={Check}
+                                onClick={() => (dirty ? toast.error("Save or discard your changes first") : setShowApprove(true))}
+                            >
+                                Approve
+                            </Button>
+                        )
+                    }
+                />
+            </div>
 
             {application.status === "approved" && application.marker_id && (
                 <Panel bodyClassName="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <p className="text-sm text-ink-muted">Approved — this request became a live place.</p>
+                    <p className="text-sm text-ink-muted">Approved — this request became a live place. Edit it there.</p>
                     <ButtonLink to={`/markers/${application.marker_id}`} size="sm" variant="secondary" icon={MapPin}>
                         Open place
                     </ButtonLink>
                 </Panel>
             )}
 
-            {coords && (
-                <Panel bodyClassName="p-0">
-                    <GeoMap points={[{ coordinates: coords, label: application.proposed_title, color: "#00a49e" }]} center={coords} height="320px" zoom={14} />
-                </Panel>
-            )}
+            <Tabs<Tab>
+                label="Place request sections"
+                idPrefix="request"
+                value={tab}
+                onChange={setTab}
+                tabs={[
+                    { value: "details", label: "Details" },
+                    { value: "location", label: "Location" },
+                    { value: "photos", label: "Photos", count: (place?.media ?? []).filter(Boolean).length },
+                    { value: "business", label: "Business" },
+                    { value: "request", label: "Request" },
+                    { value: "history", label: "Change history" },
+                ]}
+            />
 
-            <div className="grid gap-5 lg:grid-cols-2">
-                <Panel title="Proposed details" icon={Info}>
-                    <DetailList>
-                        <DetailRow label="Address" value={application.proposed_address || "—"} />
-                        <DetailRow label="Description" value={<span className="whitespace-pre-wrap">{application.proposed_description || "—"}</span>} />
-                        <DetailRow label="Coordinates" value={coords ? `${coords[1]}, ${coords[0]} (lat, lon)` : "—"} />
-                        <DetailRow label="Submitted by" value={<IdLink kind="user" id={application.user_id} />} />
-                        <DetailRow label="Submitted" value={formatDateTime(application.created_at)} />
-                        <DetailRow
-                            label="Tags"
-                            value={
-                                tags.length ? (
-                                    <span className="flex flex-wrap gap-1.5">
-                                        {tags.map((t) => (
-                                            <Tag key={t}>{t}</Tag>
-                                        ))}
-                                    </span>
-                                ) : (
-                                    "—"
-                                )
-                            }
-                        />
-                        {application.status === "approved" && (
-                            <DetailRow
-                                label="Approved"
-                                value={
-                                    <span className="flex flex-wrap items-center gap-2">
-                                        {formatDateTime(application.approved_at)}
-                                        {application.approved_by && (
-                                            <>
-                                                <span className="text-ink-faint">by</span>
-                                                <IdLink kind="user" id={application.approved_by} />
-                                            </>
-                                        )}
-                                    </span>
-                                }
-                            />
-                        )}
-                        {application.status === "rejected" && (
-                            <>
-                                <DetailRow
-                                    label="Rejected"
-                                    value={
-                                        <span className="flex flex-wrap items-center gap-2">
-                                            {formatDateTime(application.rejected_at)}
-                                            {application.rejected_by && (
-                                                <>
-                                                    <span className="text-ink-faint">by</span>
-                                                    <IdLink kind="user" id={application.rejected_by} />
-                                                </>
-                                            )}
-                                        </span>
-                                    }
-                                />
-                                <DetailRow label="Reason" value={application.rejection_reason || "—"} />
-                            </>
-                        )}
-                        {Object.keys(rest).length > 0 && (
-                            <DetailRow
-                                label="Other details"
-                                value={
-                                    <span className="flex flex-wrap gap-1.5">
-                                        {Object.entries(rest).map(([k, v]) => (
-                                            <Tag key={k} className="whitespace-normal">
-                                                <span className="capitalize text-ink-muted">{k.replace(/_/g, " ")}:</span>
-                                                {typeof v === "object" ? JSON.stringify(v) : String(v)}
-                                            </Tag>
-                                        ))}
-                                    </span>
-                                }
-                            />
-                        )}
-                    </DetailList>
-                </Panel>
-
-                <Panel title="Information and links" icon={Globe}>
-                    <DetailList>
-                        <DetailRow label={<IconLabel icon={IndianRupee}>Expense range</IconLabel>} value={expenseLabel || "—"} />
-                        <DetailRow label={<IconLabel icon={Clock}>Opening hours</IconLabel>} value={hoursLabel || "—"} />
-                        <DetailRow label={<IconLabel icon={Globe}>Website</IconLabel>} value={websiteUrl ? <ExternalAnchor href={websiteUrl}>{websiteUrl}</ExternalAnchor> : "—"} />
-                        <DetailRow
-                            label={<IconLabel icon={MapPin}>Maps</IconLabel>}
-                            value={googleMapsUrl ? <ExternalAnchor href={googleMapsUrl}>Open in Google Maps</ExternalAnchor> : "—"}
-                        />
-                        <DetailRow
-                            label={<IconLabel icon={Phone}>Contact</IconLabel>}
-                            value={
-                                contact ? (
-                                    <a href={`tel:${contact}`} className="break-all text-accent-700 hover:underline">
-                                        {contact}
-                                    </a>
-                                ) : (
-                                    "—"
-                                )
-                            }
-                        />
-                    </DetailList>
-                </Panel>
-            </div>
-
-            <Panel title="Photos" icon={ImageIcon}>
-                {photos.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                        {photos.map((src, i) => (
-                            <a
-                                key={`${src}-${i}`}
-                                href={src}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="block aspect-square overflow-hidden rounded-control border border-line bg-surface-muted transition hover:ring-2 hover:ring-accent-500"
-                            >
-                                <img src={src} alt={`Proposed photo ${i + 1}`} className="h-full w-full object-cover" />
-                            </a>
-                        ))}
-                    </div>
+            <div role="tabpanel" id={`request-panel-${tab}`} aria-labelledby={`request-tab-${tab}`}>
+                {tab === "request" ? (
+                    <RequestInfoTab application={application} />
+                ) : tab === "history" ? (
+                    <ChangeHistoryPanel entityType="place_request" entityId={appId} />
+                ) : !place ? (
+                    <NotAvailableNotice what="Editing a place request" />
+                ) : tab === "details" ? (
+                    <MarkerDetailsTab marker={place} canEdit={canEdit} onSaved={onSaved} onSave={saveEdits} onDirtyChange={setDirty} hideStatus />
+                ) : tab === "location" ? (
+                    <MarkerLocationTab marker={place} canEdit={canEdit} onSaved={onSaved} onMove={movePin} onDirtyChange={setDirty} />
+                ) : tab === "photos" ? (
+                    <MarkerPhotosTab marker={place} canEdit={canEdit} onSaved={onSaved} onSave={saveEdits} onDirtyChange={setDirty} />
                 ) : (
-                    <p className="text-sm text-ink-muted">No photos were sent with this request.</p>
+                    <RequestBusinessTab application={application} canEdit={canEdit} onSave={saveEdits} onCreate={createBusiness} onDirtyChange={setDirty} />
                 )}
-            </Panel>
+            </div>
 
             <ConfirmDialog
                 open={showApprove}
                 title="Approve place request?"
-                description={`“${application.proposed_title}” becomes a live place in the app.`}
+                description={`“${application.proposed_title}” becomes a live place in the app${businessName ? `, linked to ${businessName}` : ""}.`}
                 confirmLabel="Approve"
                 onConfirm={() => approveMutation.mutate()}
                 onCancel={() => setShowApprove(false)}

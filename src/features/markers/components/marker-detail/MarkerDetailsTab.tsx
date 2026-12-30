@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Clock, ImageOff, IndianRupee, Info, ListChecks, MapPin, Tags } from "lucide-react";
@@ -86,8 +86,26 @@ function PinPreview({ photo, pin, pinFills }: { photo?: string; pin?: string; pi
     );
 }
 
-/** Every editable field of a place except its location and photos. */
-export function MarkerDetailsTab({ marker, canEdit, onSaved }: { marker: Marker; canEdit: boolean; onSaved: () => void }) {
+/**
+ * Every editable field of a place except its location and photos. A place
+ * request reuses it with its own `onSave`; it has no status to pick (approving
+ * the request sets it).
+ */
+export function MarkerDetailsTab({
+    marker,
+    canEdit,
+    onSaved,
+    onSave,
+    onDirtyChange,
+    hideStatus,
+}: {
+    marker: Marker;
+    canEdit: boolean;
+    onSaved: () => void;
+    onSave?: (changes: Record<string, unknown>) => Promise<unknown>;
+    onDirtyChange?: (dirty: boolean) => void;
+    hideStatus?: boolean;
+}) {
     const base = useMemo(() => detailsFormOf(marker), [marker]);
     const [form, setForm, reset] = useSyncedDraft<MarkerDetailsForm>(base);
     const set = <K extends keyof MarkerDetailsForm>(k: K, v: MarkerDetailsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -95,6 +113,10 @@ export function MarkerDetailsTab({ marker, canEdit, onSaved }: { marker: Marker;
     const errors = detailsErrors(form);
     const dirty = Object.keys(changes).length > 0;
     const disabled = !canEdit;
+    useEffect(() => {
+        onDirtyChange?.(dirty);
+        return () => onDirtyChange?.(false);
+    }, [dirty, onDirtyChange]);
 
     const categories = useQuery({ queryKey: ["categories"], queryFn: () => categoryService.getCategories(), staleTime: 5 * 60_000 });
     const catNames = (categories.data ?? []).map((c) => c.name);
@@ -106,9 +128,9 @@ export function MarkerDetailsTab({ marker, canEdit, onSaved }: { marker: Marker;
     const pinFills = firstCategory?.cdn_frame_kind === "photo";
 
     const save = useMutation({
-        mutationFn: () => placeDetailApi.update(marker.id, changes),
+        mutationFn: (): Promise<unknown> => (onSave ? onSave(changes) : placeDetailApi.update(marker.id, changes)),
         onSuccess: () => {
-            toast.success("Place saved");
+            toast.success(onSave ? "Changes saved" : "Place saved");
             onSaved();
         },
         onError: (e: Error) => toast.error(e.message),
@@ -130,9 +152,11 @@ export function MarkerDetailsTab({ marker, canEdit, onSaved }: { marker: Marker;
                         <TextInput value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={500} disabled={disabled} />
                     </Field>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Field label="Status">
-                            <SelectInput value={form.status} onChange={(e) => set("status", e.target.value as MarkerStatus)} options={STATUS_OPTIONS} disabled={disabled} />
-                        </Field>
+                        {!hideStatus && (
+                            <Field label="Status">
+                                <SelectInput value={form.status} onChange={(e) => set("status", e.target.value as MarkerStatus)} options={STATUS_OPTIONS} disabled={disabled} />
+                            </Field>
+                        )}
                         <Field label="Region" hint="Usually set from the pin.">
                             <RegionPicker value={form.region_id} onChange={(id) => set("region_id", id)} ringClass="focus:ring-accent-500" />
                         </Field>

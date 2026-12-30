@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from "@/config/api";
 import type {
     Marker,
     MarkerApplication,
+    MarkerApplicationDetail,
     MarkersListResponse,
     MarkerApplicationsListResponse,
     ListMarkersParams,
@@ -56,14 +57,27 @@ export const markersService = {
         return data;
     },
 
-    getApplication: async (id: string): Promise<MarkerApplication> => {
+    getApplication: async (id: string): Promise<MarkerApplicationDetail> => {
         const { data } = await api.get(API_ENDPOINTS.MARKERS.APPLICATION_BY_ID(id));
         return data.application;
     },
 
-    approveApplication: async (id: string): Promise<MarkerApplication> => {
-        const { data } = await api.post(API_ENDPOINTS.MARKERS.APPLICATION_APPROVE(id));
+    /** Edit a waiting request: place fields as in PUT /markers/{id}, plus business_id ("" = no business). */
+    updateApplication: async (id: string, payload: Record<string, unknown>): Promise<MarkerApplicationDetail> => {
+        const { data } = await api.patch(API_ENDPOINTS.MARKERS.APPLICATION_BY_ID(id), payload);
         return data.application;
+    },
+
+    /** Create a business filled in from the requested place, and assign it (admins). */
+    createApplicationBusiness: async (id: string, payload: { name: string; owner_user_id?: string }): Promise<MarkerApplicationDetail> => {
+        const { data } = await api.post(API_ENDPOINTS.MARKERS.APPLICATION_BUSINESS(id), payload);
+        return data.application;
+    },
+
+    /** `business_link_failed`: the place went live but couldn't be linked to its business. */
+    approveApplication: async (id: string): Promise<MarkerApplication & { business_link_failed: boolean }> => {
+        const { data } = await api.post(API_ENDPOINTS.MARKERS.APPLICATION_APPROVE(id));
+        return { ...data.application, business_link_failed: !!data.business_link_failed };
     },
 
     rejectApplication: async (id: string, reason?: string): Promise<MarkerApplication> => {
