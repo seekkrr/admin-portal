@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Link2, Store, Unlink, UserRound } from "lucide-react";
+import { Copy, KeyRound, Link2, Store, Unlink, UserRound } from "lucide-react";
 import { Panel, DetailList, DetailRow } from "@/components/ui/Panel";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EntityPicker } from "@/components/ui/EntityPicker";
 import { Field, TextInput } from "@/components/ui/Field";
 import { Tag } from "@/components/ui/StatusPill";
 import { LoadingState } from "@/components/ui/States";
@@ -15,13 +16,15 @@ import { businessDetailApi, isNotAvailable, placeDetailApi, userDetailApi } from
 import { formatDate } from "@/utils/date";
 import type { Marker } from "@/types";
 import type { MarkerExtras } from "@/types/admin-detail";
+import { businessesService } from "@/features/collabs/services/businesses.service";
+import { CreateBusinessPanel, type NewBusiness } from "../CreateBusinessPanel";
 import { useMarkerBusiness } from "./useMarkerBusiness";
 
 /** Who owns the place, which business runs it, and its redeem code. */
 export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & MarkerExtras; canEdit: boolean; onSaved: () => void }) {
     const queryClient = useQueryClient();
     const ownerId = marker.owner_id ?? null;
-    const { business, isLoading } = useMarkerBusiness(marker.id);
+    const { business, isLoading } = useMarkerBusiness(marker.id, marker.business);
     const [newOwner, setNewOwner] = useState("");
     const [newAdder, setNewAdder] = useState("");
     const adderValid = OBJECT_ID.test(newAdder.trim()) || /^\S+@\S+\.\S+$/.test(newAdder.trim());
@@ -74,13 +77,18 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
     const link = useMutation({
         mutationFn: (bid: string) => businessDetailApi.linkPlace(bid, marker.id),
         onSuccess: (_, bid) => {
-            toast.success("Linked to the business");
+            toast.success(business ? "Empty business details filled in from the place" : "Linked, and the business's empty details filled in");
             setLinkId("");
             queryClient.invalidateQueries({ queryKey: ["collabs-business", bid] });
             refreshAll();
         },
         onError: (e: Error) => toast.error(e.message),
     });
+    const createBusiness = async (payload: NewBusiness) => {
+        await businessesService.create({ ...payload, marker_ids: [marker.id] });
+        queryClient.invalidateQueries({ queryKey: ["collabs-businesses"] });
+        refreshAll();
+    };
     const unlink = useMutation({
         mutationFn: (bid: string) => businessDetailApi.unlinkPlace(bid, marker.id),
         onSuccess: (_, bid) => {
@@ -233,6 +241,15 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
                                     />
                                 </Field>
                                 <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        variant="secondary"
+                                        icon={Copy}
+                                        title="Only fills in what the business has empty"
+                                        loading={link.isPending}
+                                        onClick={() => link.mutate(business.id)}
+                                    >
+                                        Copy place details to business
+                                    </Button>
                                     <Button variant="secondary" icon={KeyRound} disabled={!/^\d{4}$/.test(code)} loading={saveCode.isPending} onClick={() => saveCode.mutate()}>
                                         Save code
                                     </Button>
@@ -245,8 +262,8 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
                     </div>
                 ) : (
                     <div className="space-y-4">
-                        <Notice tone="info" title="No business found for this place">
-                            Businesses are found from their live collabs and experiences. A hidden business can still be linked here by its ID.
+                        <Notice tone="info" title="No business runs this place yet">
+                            Linking one also fills in whatever it left empty from this place: description, category, region, photos, website and contact.
                         </Notice>
                         {canEdit && (
                             <form
@@ -256,8 +273,8 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
                                     if (OBJECT_ID.test(linkId.trim())) link.mutate(linkId.trim());
                                 }}
                             >
-                                <Field label="Link to a business" hint="The business ID (from its page)." className="flex-1">
-                                    <TextInput value={linkId} onChange={(e) => setLinkId(e.target.value)} placeholder="24-character business ID" className="font-mono" maxLength={24} />
+                                <Field label="Link to a business" htmlFor="place-business" hint="Search by name, or paste a business ID." className="flex-1">
+                                    <EntityPicker id="place-business" type="business" label="Business" value={linkId} onChange={(id) => setLinkId(id)} />
                                 </Field>
                                 <Button type="submit" variant="primary" icon={Link2} disabled={!OBJECT_ID.test(linkId.trim())} loading={link.isPending}>
                                     Link
@@ -267,6 +284,10 @@ export function MarkerOwnerTab({ marker, canEdit, onSaved }: { marker: Marker & 
                     </div>
                 )}
             </Panel>
+
+            {canEdit && !isLoading && !business && marker.status === "approved" && (
+                <CreateBusinessPanel placeName={marker.title} submitLabel="Create and link" onCreate={createBusiness} />
+            )}
 
             <ConfirmDialog
                 open={confirm === "clear-owner"}

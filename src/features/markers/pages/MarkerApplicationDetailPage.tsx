@@ -21,7 +21,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/ui/States";
 import { Tabs } from "@/components/ui/Tabs";
 import { usePageTitle } from "@/hooks/usePageTitle";
-import type { Marker } from "@/types";
+import type { Marker, MarkerApplicationDetail } from "@/types";
 import type { MarkerExtras, MovedMarker } from "@/types/admin-detail";
 
 const REVIEW_ROLES = ["admin", "super_admin", "moderator"];
@@ -116,11 +116,16 @@ export function MarkerApplicationDetailPage() {
     const categories = application.proposed_categories ?? [];
     const businessName = application.business ? (application.business.name ?? "its business") : null;
 
-    const saveEdits = async (changes: Record<string, unknown>) => {
-        const saved = await markersService.updateApplication(appId, changes);
+    const store = (saved: MarkerApplicationDetail) => {
         queryClient.setQueryData(["marker-application-detail", appId], saved);
         queryClient.invalidateQueries({ queryKey: ["admin-marker-applications"] });
         queryClient.invalidateQueries({ queryKey: ["admin-audit", "place_request", appId] });
+        return saved;
+    };
+    const saveEdits = async (changes: Record<string, unknown>) => store(await markersService.updateApplication(appId, changes));
+    const createBusiness = async (payload: { name: string; owner_user_id?: string }) => {
+        const saved = store(await markersService.createApplicationBusiness(appId, payload));
+        queryClient.invalidateQueries({ queryKey: ["collabs-businesses"] });
         return saved;
     };
     const movePin = async (lat: number, lng: number, address?: string): Promise<MovedMarker> => {
@@ -211,7 +216,7 @@ export function MarkerApplicationDetailPage() {
                 ) : tab === "photos" ? (
                     <MarkerPhotosTab marker={place} canEdit={canEdit} onSaved={onSaved} onSave={saveEdits} onDirtyChange={setDirty} />
                 ) : (
-                    <RequestBusinessTab application={application} canEdit={canEdit} onSave={saveEdits} onDirtyChange={setDirty} />
+                    <RequestBusinessTab application={application} canEdit={canEdit} onSave={saveEdits} onCreate={createBusiness} onDirtyChange={setDirty} />
                 )}
             </div>
 

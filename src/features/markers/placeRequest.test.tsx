@@ -7,8 +7,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { InternalAxiosRequestConfig } from "axios";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/store/auth.store";
-import type { MarkerApplicationDetail } from "@/types";
+import type { Marker, MarkerApplicationDetail } from "@/types";
 import { markersService } from "./services/markers.service";
+import { MarkerOwnerTab } from "./components/marker-detail/MarkerOwnerTab";
 import { MarkerApplicationDetailPage } from "./pages/MarkerApplicationDetailPage";
 
 const ID = "65f1c2aa00000000000000a1";
@@ -92,6 +93,37 @@ describe("Place request page", () => {
         const html = render(APP, "business");
         assert.match(html, /Appa House/);
         assert.match(html, /Assign a business/);
+        assert.match(html, /Copy place details to business/);
+    });
+
+    test("only admins, on a request with no business, can create one from the place", async () => {
+        assert.doesNotMatch(render({ ...APP, business: null }, "business"), /Create and assign/);
+        initial.user = { _id: "u1", role: ["admin"] } as unknown as typeof realUser;
+        assert.match(render({ ...APP, business: null }, "business"), /Create and assign/);
+        assert.doesNotMatch(render(APP, "business"), /Create and assign/);
+
+        const sent: InternalAxiosRequestConfig[] = [];
+        api.defaults.adapter = async (config) => {
+            sent.push(config);
+            return { status: 201, statusText: "Created", headers: {}, config, data: { application: APP } };
+        };
+        await markersService.createApplicationBusiness(ID, { name: "Appa" });
+        assert.equal(sent[0]?.method, "post");
+        assert.equal(sent[0]?.url, `/api/v2/markers/applications/${ID}/business`);
+    });
+
+    test("the live place's Owner tab creates, or copies details to, its business", () => {
+        const owner = (business: { id: string; name: string } | null) =>
+            renderToStaticMarkup(
+                <QueryClientProvider client={new QueryClient()}>
+                    <StaticRouter location="/">
+                        <MarkerOwnerTab marker={{ ...(APP.place as Marker), status: "approved", business }} canEdit onSaved={() => {}} />
+                    </StaticRouter>
+                </QueryClientProvider>
+            );
+        assert.match(owner(null), /Create and link/);
+        assert.doesNotMatch(owner(null), /Copy place details/);
+        assert.match(owner({ id: "65f1c2aa00000000000000b2", name: "Appa House" }), /Appa House[\s\S]*Copy place details to business/);
     });
 
     test("a decided request is read-only", () => {
