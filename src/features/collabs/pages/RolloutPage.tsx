@@ -77,7 +77,10 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 function FlagEditor({ flag }: { flag: FeatureFlag }) {
     const queryClient = useQueryClient();
     const [regions, setRegions] = useState<string[]>(flag.regions_enabled ?? []);
-    const [minVersion, setMinVersion] = useState(flag.min_app_version ?? "");
+    const [minVersions, setMinVersions] = useState<Record<AppPlatform, string>>({
+        android: flag.min_app_versions.android ?? "",
+        ios: flag.min_app_versions.ios ?? "",
+    });
     const [confirmToggle, setConfirmToggle] = useState(false);
 
     const update = useMutation({
@@ -96,8 +99,15 @@ function FlagEditor({ flag }: { flag: FeatureFlag }) {
         onError: (e: Error) => toast.error(e.message || "Failed to update the feature flag"),
     });
 
-    const settingsDirty = !sameSet(regions, flag.regions_enabled ?? []) || minVersion.trim() !== (flag.min_app_version ?? "");
-    const versionInvalid = minVersion.trim() !== "" && !/^\d+(\.\d+){0,3}([+-][\w.]+)?$/.test(minVersion.trim());
+    const changedVersions = APP_PLATFORMS.map((p) => p.key).filter((k) => minVersions[k].trim() !== (flag.min_app_versions[k] ?? ""));
+    const settingsDirty = !sameSet(regions, flag.regions_enabled ?? []) || changedVersions.length > 0;
+    const invalidVersions = changedVersions.filter((k) => minVersions[k].trim() !== "" && !isStoreVersion(minVersions[k].trim()));
+
+    const saveSettings = () =>
+        update.mutate({
+            regions_enabled: regions,
+            ...(changedVersions.length ? { min_app_versions: Object.fromEntries(changedVersions.map((k) => [k, minVersions[k].trim() || null])) } : {}),
+        });
 
     return (
         <>
@@ -125,14 +135,14 @@ function FlagEditor({ flag }: { flag: FeatureFlag }) {
             </section>
 
             <Panel
-                title="Regions and minimum app version"
+                title="Regions and minimum app versions"
                 icon={Globe}
                 actions={
                     <Button
                         variant="primary"
                         icon={Save}
-                        onClick={() => update.mutate({ regions_enabled: regions, min_app_version: minVersion.trim() })}
-                        disabled={!settingsDirty || versionInvalid || update.isPending}
+                        onClick={saveSettings}
+                        disabled={!settingsDirty || invalidVersions.length > 0 || update.isPending}
                         loading={update.isPending && update.variables?.enabled === undefined}
                     >
                         Save rollout
@@ -145,13 +155,29 @@ function FlagEditor({ flag }: { flag: FeatureFlag }) {
                         <RegionMultiSelect value={regions} onChange={setRegions} />
                         <p className="mt-1 text-xs text-ink-faint">Collabs show only for places whose region is listed here (exact region match — city or hotspot).</p>
                     </div>
-                    <Field
-                        label="Minimum app version"
-                        error={versionInvalid ? "Use a version like 3.2.0." : undefined}
-                        hint="Older app builds hide collab UI. Leave empty for no minimum."
-                    >
-                        <TextInput type="text" maxLength={20} value={minVersion} onChange={(e) => setMinVersion(e.target.value)} className="font-mono" placeholder="e.g. 3.2.0" />
-                    </Field>
+                    <div className="space-y-4">
+                        {APP_PLATFORMS.map((p) => (
+                            <Field
+                                key={p.key}
+                                label={`${p.label} minimum version for collabs`}
+                                error={invalidVersions.includes(p.key) ? `Use a version like ${p.example}.` : undefined}
+                            >
+                                <TextInput
+                                    type="text"
+                                    maxLength={20}
+                                    value={minVersions[p.key]}
+                                    onChange={(e) => setMinVersions((prev) => ({ ...prev, [p.key]: e.target.value }))}
+                                    className="font-mono"
+                                    placeholder={`e.g. ${p.example}`}
+                                    aria-label={`${p.label} minimum version for collabs`}
+                                />
+                            </Field>
+                        ))}
+                        <p className="text-xs text-ink-faint">
+                            Older apps hide collab UI. Leave a box empty for no minimum. App versions released before this split can&rsquo;t tell the two apart:
+                            they use the lower number, or no minimum if either box is empty.
+                        </p>
+                    </div>
                 </div>
             </Panel>
 
@@ -488,7 +514,7 @@ export function RolloutPage() {
 
     const flag: FeatureFlag | undefined =
         flagsQuery.data?.find((f) => f.key === FLAG_KEY) ??
-        (flagsQuery.data ? { key: FLAG_KEY, enabled: false, regions_enabled: [], min_app_version: null, updated_at: null } : undefined);
+        (flagsQuery.data ? { key: FLAG_KEY, enabled: false, regions_enabled: [], min_app_versions: { android: null, ios: null }, updated_at: null } : undefined);
 
     return (
         <div className="max-w-[1200px] space-y-5">

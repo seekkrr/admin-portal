@@ -657,7 +657,8 @@ export interface FeatureFlag {
     key: string;
     enabled: boolean;
     regions_enabled: string[];
-    min_app_version: string | null;
+    /** Apps older than their platform's minimum hide the feature. Null: no minimum. */
+    min_app_versions: Record<AppPlatform, string | null>;
     /** User ids the flag is on for while it's off for everyone else (testers). */
     allowed_user_ids?: string[];
     updated_at: string | null;
@@ -666,7 +667,8 @@ export interface FeatureFlag {
 export interface UpdateFeatureFlagPayload {
     enabled?: boolean;
     regions_enabled?: string[];
-    min_app_version?: string;
+    /** A platform left out keeps its minimum; null clears it. */
+    min_app_versions?: Partial<Record<AppPlatform, string | null>>;
     /** 24-hex user ids; replaces the whole list. */
     allowed_user_ids?: string[];
     reason?: string;
